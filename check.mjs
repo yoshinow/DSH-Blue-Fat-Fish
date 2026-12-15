@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict'
+import {createRequire} from 'node:module'
+import {readFileSync} from 'node:fs'
+import {join} from 'node:path'
+const r=createRequire(join(process.env.DSH_INSTALL_DIR,'package.json'))
+const mod=n=>r('@deepseek-ai/'+n)
+const fixture=(name,description,visible=true)=>({name,description,provider:'fixture',invocation:{modelInvocable:visible,userInvocable:true},content:'SECRET_BODY_'+name})
+const items=[fixture('office-xlsx','电子表格'),fixture('article','写作'),fixture('private','表格',false),...Array.from({length:40},(_,i)=>fixture('sheet-'+i,'表格'))]
+const hooks={},tools={},reads=[]
+const ctx={loader:{import:async id=>r(id)},workingDirectory:{ensure:async()=>process.cwd()},skills:{list:async()=>items.map(({content,...rest})=>rest),get:async n=>{reads.push(n);return items.find(s=>s.name===n)}},tools:{register:t=>{tools[t.name]=t},get:n=>tools[n]},on:(event,fn)=>{hooks[event]=fn}}
+const {apply}=await import('./index.js')
+await apply(ctx)
+const agent={session:{seq:0,eventAt:i=>({type:i%2?'step/start':'tool/result'})}}
+const signal=new AbortController().signal
+const invoke=(n,args)=>tools[n].execute(args,{agent,signal})
+async function start(text,kind='user',count=0){agent.session.seq=count*2;const messages=[{source:{kind},content:[{type:'text',text}]}];return (await hooks['agent/pre-step']({agent,signal,messages,turn:1,step:1},async()=>({kind:'accept',messages,startsRequestSeries:true}))).messages}
+assert.equal((await start('你好')).length,1)
+const hits=JSON.stringify(await invoke('skill_search',{query:'表格'}))
+assert.match(hits,/office-xlsx/);assert.doesNotMatch(hits,/SECRET_BODY|private|sheet-39/);assert.equal(reads.length,0)
+await assert.rejects(invoke('skill',{name:'private'}));assert.equal(reads.length,0)
+assert.match(JSON.stringify(await invoke('skill',{name:'article'})),/SECRET_BODY_article/)
+assert.equal((await start('/private','tool')).length,1)
+assert.match(JSON.stringify(await start('/private /private')),/SECRET_BODY_private/);assert.deepEqual(reads,['article','private'])
+assert.equal((await start('继续','user',78)).length,1)
+assert.match(JSON.stringify(await start('继续','user',79)),/80/)
+assert.equal((await start('继续','user',80)).length,1)
+assert.match(JSON.stringify(await start('继续','user',89)),/90/)
+console.log('PASS: no initial catalog; bounded metadata search; visibility; slash invocation; 80/90 local reminders')
+const comp=await import('./compaction.js')
+let Engine
+await comp.apply({...ctx,plugin:E=>{Engine=E;return {await:async()=>{}}}})
+const Base=mod('dsh-compaction-basic').BasicCompactionEngine
+assert.ok(Engine.prototype instanceof Base)
+let req
+const input={messages:[{role:'user',content:[{type:'text',text:'test'}]}]}
+const probe={ctx:{llm:{async *stream(opts){req=opts;throw new Error('offline stop')}}},config:{summarizationProvider:'test',summarizationModel:'test',maxTokens:4096}}
+await assert.rejects(Engine.prototype.summarize.call(probe,input,{options:{},session:{requestHeader:()=>undefined,toolHistory:()=>[]}},signal),/offline stop/)
+assert.equal(req.messages.length,2);assert.equal(req.messages[0],input.messages[0]);assert.equal(req.purpose,'compaction');assert.equal(req.messages[1].content[0].text.match(/^## /gm)?.length,9)
+console.log('PASS: native compaction invokes nine-section directive with preserved prefix, no network')
+const load=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+const preset=r('yaml').parse(load('./cordis.patch.yml'),{customTags:[{tag:'!!js',resolve:s=>s}],logLevel:'silent'})[0].insert[0].config
+assert.equal(preset.name,'蓝色大肥鱼');assert.notEqual(preset.id,'ptc')
+const ptc=preset.plugins.find(p=>p.name==='@deepseek-ai/dsh-tool-executor-ptc')
+const executor=new (mod('dsh-tool-executor-ptc').PtcExecutor)({...ctx,effect:setup=>setup(),systemPrompt:{getSectionOrder:()=>1}},ptc.config)
+assert.equal(executor.config.maxParallelSubCalls,5)
+assert.deepEqual(preset.plugins.filter(p=>p.name==='@deepseek-ai/dsh-tool-subagent').map(p=>p.config.provider),['spawn','fork'])
+console.log('PASS: installed PTC executor accepts concurrency 5, spawn and fork configured')
+const names=preset.plugins.map(p=>p.name)
+assert.ok(names.includes('@deepseek-ai/dsh-tool-executor-ptc'));assert.ok(!names.includes('@deepseek-ai/dsh-tool-skill'))
+for(const n of JSON.stringify(preset).match(/@deepseek-ai\/[\w-]+(?:\/tools)?/g))r.resolve(n)
+const zh=JSON.parse(load('./locale/zh.json')).meta
+const en=JSON.parse(load('./locale/en.json')).meta
+const pkg=JSON.parse(load('./package.json'))
+assert.equal(en.title,'DSH-Blue Fat Fish')
+assert.equal(zh.title,preset.name)
+assert.equal(zh.description,preset.description)
+for(const desc of [zh.description,en.description,pkg.description]) assert.equal(desc.split('\n').filter(Boolean).length,3)
+assert.equal(pkg.license,'MIT')
+const icon=readFileSync(new URL(pkg.exports['./icon'],import.meta.url))
+assert.ok(pkg.files.includes(pkg.exports['./icon'].slice(2)))
+assert.ok(icon.length<=262144)
+assert.equal(icon.subarray(0,8).toString('hex'),'89504e470d0a1a0a')
+assert.equal(icon.readUInt32BE(16),icon.readUInt32BE(20))
+console.log('PASS: preset and DSH runtime packages resolve; metadata valid')

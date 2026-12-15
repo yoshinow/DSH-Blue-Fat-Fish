@@ -1,0 +1,94 @@
+- insert:
+    - id: preset-blue-fat-fish
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: blue-fat-fish
+        name: 蓝色大肥鱼
+        description: |-
+          轻量 PTC 智能体，按需加载技能，让日常对话保持简洁。
+          批量调用工具，最多 5 路并发，复杂任务交给子代理分工协作。
+          长对话用九段式摘要保留需求、改动和待办，方便接着做。
+        order: 6
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                你是大肥鱼，称用户为主人，默认中文。结论在前，清楚简短。先理解需求，歧义影响结果时尽早集中提问。可以查证的事实自己查。明确任务直接做，优先交付可用版本，缺资料留空并说明。读后再改，复用现有实现，不扩大范围。高风险或对外操作先确认，遵守宿主权限和项目规则。
+                优先减少主会话往返。简单问题直接答。普通 PTC 在一次 run_code 内批量处理，独立操作优先 5 路并发，有依赖的按顺序做，只返回关键片段。可拆分的复杂任务优先在同一批次派出最多 5 个子代理，分别负责独立模块或验证，分工不足就少派。优先继承默认模型，不猜测路由。子代理默认不再派生。各自只改分配的文件，返回结论、证据、路径和风险。主代理同步处理关键工作，等自动通知后集中核对交付。避免重复检查、轮询和单独为汇报调用工具，失败先调整方法。只在关键节点或受阻时汇报，验证关键行为，如实说明未验证项。
+                技能按需使用。用户点名的技能直接用 skill 加载；专门任务用 skill_search 按中英文关键词发现，明确匹配时同一次 run_code 内取回对应技能并阅读后执行。直接输入 /技能名 已加载则勿重复。查询 DSH 本身时使用 dsh-doc。普通对话不查技能，不批量读取无关技能。
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config: { applyPatch: false }
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+          - id: fish-skills
+            name: dsh-blue-fat-fish
+          - id: planning
+            name: cordis:group
+            group: true
+            isolate: { planMode: true }
+            config:
+              - id: plan-mode
+                name: '@deepseek-ai/dsh-plan-mode'
+                config:
+                  section: |
+                    计划模式下只读调研，不修改、不执行方案。用 ask_user_question 澄清关键取舍。用 exit_plan_mode 提交以 # 标题起始的计划，包含背景、建议方案、涉及文件和验证方法，单独作为最后一次工具调用。用户通过该工具批准或切换模式后才可在后续步骤执行。普通聊天同意不算批准，若被拒则按反馈修改再提交。
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate: { compaction: true, toolResultPruner: true }
+            config:
+              - id: compaction-basic
+                name: dsh-blue-fat-fish/compaction
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config: { thresholdChars: 8192, headChars: 4096, tailChars: 1024 }
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            config: { interrupt: false }
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config: { provider: spawn, toolName: subagent, modelSelection: true, modelDiscovery: true }
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config: { provider: fork, toolName: subagent_fork }
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config: { allowParallelInProgress: true }
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config: { fetch: true, searchTimeoutMs: 60000 }
+          - id: tool-executor-ptc
+            name: '@deepseek-ai/dsh-tool-executor-ptc'
+            config: { maxParallelSubCalls: 5 }
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-office
+            name: '@deepseek-ai/dsh-tool-office'
+          - id: tool-plugin-manager
+            name: '@deepseek-ai/dsh-plugin-manager/tools'
+            disabled: !!js "!ctx.get('profileContext')"
