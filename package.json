@@ -1,11 +1,12 @@
 {
   "name": "dsh-blue-fat-fish",
-  "version": "1.0.1",
+  "version": "1.0.2",
+  "engines": { "dsh": "^0.3.0-rc.1" },
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "DSH-Blue Fat Fish · 蓝色大肥鱼，轻量 PTC 与按需技能加载。\n最多 5 路并发，复杂任务由子代理分工协作。\n九段式摘要保留需求、改动和待办，方便长对话接续。",
+  "description": "轻量 PTC 预设，按需加载技能。\n独立工具调用最多 5 路并发。\n复杂任务可交给子代理分工。\n九段式摘要保留需求、改动和待办。",
   "exports": { ".": "./index.js", "./compaction": "./compaction.js", "./locale/*.json": "./locale/*.json", "./icon": "./icon.png" },
-  "files": ["index.js", "compaction.js", "cordis.patch.yml", "locale/*.json", "icon.png"],
+  "files": ["index.js", "compaction.js", "cordis.patch.yml", "locale/*.json", "icon.png", "README.md"],
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
 }

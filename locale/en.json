@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH-Blue Fat Fish",
-    "description": "A lightweight PTC preset that loads skills only when needed.\nRun up to five tool calls in parallel and split complex tasks among subagents.\nNine-part summaries preserve requirements, changes and next steps across long chats."
+    "description": "A lightweight PTC preset that loads skills on demand.\nRun up to five independent tool calls in parallel.\nDelegate parts of complex tasks to subagents.\nNine-part summaries track requests, changes and next steps."
   }
 }

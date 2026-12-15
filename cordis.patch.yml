@@ -5,9 +5,10 @@
         id: blue-fat-fish
         name: 蓝色大肥鱼
         description: |-
-          轻量 PTC 智能体，按需加载技能，让日常对话保持简洁。
-          批量调用工具，最多 5 路并发，复杂任务交给子代理分工协作。
-          长对话用九段式摘要保留需求、改动和待办，方便接着做。
+          轻量 PTC 预设，按需加载技能。
+          独立工具调用最多 5 路并发。
+          复杂任务可交给子代理分工。
+          九段式摘要保留需求、改动和待办。
         order: 6
         plugins:
           - id: persona
@@ -19,6 +20,7 @@
                 技能按需使用。用户点名的技能直接用 skill 加载；专门任务用 skill_search 按中英文关键词发现，明确匹配时同一次 run_code 内取回对应技能并阅读后执行。直接输入 /技能名 已加载则勿重复。查询 DSH 本身时使用 dsh-doc。普通对话不查技能，不批量读取无关技能。
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
+            config: { maxBytes: 65536 }
           - id: time-context
             name: '@deepseek-ai/dsh-time-context'
           - id: tool-pwsh
@@ -32,6 +34,7 @@
             config: { applyPatch: false }
           - id: tool-fs-search
             name: '@deepseek-ai/dsh-tool-fs-search'
+            config: { sampleOverCapGlobResults: false }
           - id: tool-jobs
             name: '@deepseek-ai/dsh-tool-jobs'
           - id: tool-schedule
@@ -82,13 +85,13 @@
           - id: tool-web
             name: '@deepseek-ai/dsh-tool-web'
             config: { fetch: true, searchTimeoutMs: 60000 }
-          - id: tool-executor-ptc
-            name: '@deepseek-ai/dsh-tool-executor-ptc'
+          - id: tool-registry-ptc
+            name: '@deepseek-ai/dsh-tool-registry-ptc'
             config: { maxParallelSubCalls: 5 }
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-office
-            name: '@deepseek-ai/dsh-tool-office'
+          - id: tool-document
+            name: '@deepseek-ai/dsh-tool-document'
           - id: tool-plugin-manager
             name: '@deepseek-ai/dsh-plugin-manager/tools'
             disabled: !!js "!ctx.get('profileContext')"

@@ -33,20 +33,31 @@ const Base=mod('dsh-compaction-basic').BasicCompactionEngine
 assert.ok(Engine.prototype instanceof Base)
 let req
 const input={messages:[{role:'user',content:[{type:'text',text:'test'}]}]}
-const probe={ctx:{llm:{async *stream(opts){req=opts;throw new Error('offline stop')}}},config:{summarizationProvider:'test',summarizationModel:'test',maxTokens:4096}}
+const probe={
+  answeredRoute: {stateOf:()=>undefined},
+  ctx:{llm:{async *stream(opts){req=opts;throw new Error('offline stop')}}},
+  config:{summarizationProvider:'test',summarizationModel:'test',maxTokens:4096}
+}
 await assert.rejects(Engine.prototype.summarize.call(probe,input,{options:{},session:{requestHeader:()=>undefined,toolHistory:()=>[]}},signal),/offline stop/)
 assert.equal(req.messages.length,2);assert.equal(req.messages[0],input.messages[0]);assert.equal(req.purpose,'compaction');assert.equal(req.messages[1].content[0].text.match(/^## /gm)?.length,9)
 console.log('PASS: native compaction invokes nine-section directive with preserved prefix, no network')
 const load=p=>readFileSync(new URL(p,import.meta.url),'utf8')
 const preset=r('yaml').parse(load('./cordis.patch.yml'),{customTags:[{tag:'!!js',resolve:s=>s}],logLevel:'silent'})[0].insert[0].config
 assert.equal(preset.name,'蓝色大肥鱼');assert.notEqual(preset.id,'ptc')
-const ptc=preset.plugins.find(p=>p.name==='@deepseek-ai/dsh-tool-executor-ptc')
-const executor=new (mod('dsh-tool-executor-ptc').PtcExecutor)({...ctx,effect:setup=>setup(),systemPrompt:{getSectionOrder:()=>1}},ptc.config)
-assert.equal(executor.config.maxParallelSubCalls,5)
+for (const id of ['agent-instructions','tool-fs-search']) {
+  const row=preset.plugins.find(p=>p.id===id)
+  assert.ok(row,`Missing ${id}`)
+  r(row.name).Config(row.config ?? {})
+}
+const ptc=preset.plugins.find(p=>p.id==='tool-registry-ptc')
+assert.equal(ptc?.name,'@deepseek-ai/dsh-tool-registry-ptc')
+assert.equal(preset.plugins.find(p=>p.id==='tool-document')?.name,'@deepseek-ai/dsh-tool-document')
+const {PtcToolRegistry}=mod('dsh-tool-registry-ptc')
+assert.equal(PtcToolRegistry.Config(ptc.config).maxParallelSubCalls,5)
 assert.deepEqual(preset.plugins.filter(p=>p.name==='@deepseek-ai/dsh-tool-subagent').map(p=>p.config.provider),['spawn','fork'])
-console.log('PASS: installed PTC executor accepts concurrency 5, spawn and fork configured')
+console.log('PASS: installed PTC registry accepts concurrency 5, spawn and fork configured')
 const names=preset.plugins.map(p=>p.name)
-assert.ok(names.includes('@deepseek-ai/dsh-tool-executor-ptc'));assert.ok(!names.includes('@deepseek-ai/dsh-tool-skill'))
+assert.ok(!names.includes('@deepseek-ai/dsh-tool-skill'))
 for(const n of JSON.stringify(preset).match(/@deepseek-ai\/[\w-]+(?:\/tools)?/g))r.resolve(n)
 const zh=JSON.parse(load('./locale/zh.json')).meta
 const en=JSON.parse(load('./locale/en.json')).meta
@@ -54,7 +65,11 @@ const pkg=JSON.parse(load('./package.json'))
 assert.equal(en.title,'DSH-Blue Fat Fish')
 assert.equal(zh.title,preset.name)
 assert.equal(zh.description,preset.description)
-for(const desc of [zh.description,en.description,pkg.description]) assert.equal(desc.split('\n').filter(Boolean).length,3)
+for(const desc of [zh.description,en.description,pkg.description]) assert.equal(desc.split('\n').filter(Boolean).length,4)
+assert.equal(pkg.description,zh.description)
+assert.equal(pkg.version,'1.0.2')
+assert.ok(pkg.files.includes('README.md'))
+assert.match(load('./README.md'),/blue-fat-fish/)
 assert.equal(pkg.license,'MIT')
 const icon=readFileSync(new URL(pkg.exports['./icon'],import.meta.url))
 assert.ok(pkg.files.includes(pkg.exports['./icon'].slice(2)))
