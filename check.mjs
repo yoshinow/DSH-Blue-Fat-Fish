@@ -7,7 +7,8 @@ const mod=n=>r('@deepseek-ai/'+n)
 const fixture=(name,description,visible=true)=>({name,description,provider:'fixture',invocation:{modelInvocable:visible,userInvocable:true},content:'SECRET_BODY_'+name})
 const items=[fixture('office-xlsx','电子表格'),fixture('article','写作'),fixture('private','表格',false),...Array.from({length:40},(_,i)=>fixture('sheet-'+i,'表格'))]
 const hooks={},tools={},reads=[]
-const ctx={loader:{import:async id=>r(id)},workingDirectory:{ensure:async()=>process.cwd()},skills:{list:async()=>items.map(({content,...rest})=>rest),get:async n=>{reads.push(n);return items.find(s=>s.name===n)}},tools:{register:t=>{tools[t.name]=t},get:n=>tools[n]},on:(event,fn)=>{hooks[event]=fn}}
+let sessionTotals={uncachedInputTokens:0,outputTokens:0,cacheReadTokens:0,cacheWriteTokens:0}
+const ctx={loader:{import:async id=>r(id)},workingDirectory:{ensure:async()=>process.cwd()},skills:{list:async()=>items.map(({content,...rest})=>rest),get:async n=>{reads.push(n);return items.find(s=>s.name===n)}},tools:{register:t=>{tools[t.name]=t},get:n=>tools[n]},on:(event,fn)=>{hooks[event]=fn},get:name=>name==='sessionProjections'?{getProjections:()=>({values:{tokenUsage:{...sessionTotals}}})}:name==='tokenMeter'?{contextPressure:()=>({pressureTokens:50000,contextWindow:131072})}:undefined}
 const {apply}=await import('./index.js')
 await apply(ctx)
 const agent={session:{seq:0,eventAt:i=>({type:i%2?'step/start':'tool/result'})}}
@@ -28,6 +29,33 @@ assert.match(JSON.stringify(await start('继续','user',79)),/80/)
 assert.equal((await start('继续','user',80)).length,1)
 assert.match(JSON.stringify(await start('继续','user',89)),/90/)
 console.log('PASS: no initial catalog; bounded metadata search; visibility; slash invocation; 80/90 local reminders')
+const billStart=async(turn,step=1)=> (await hooks['agent/pre-step']({agent,signal,messages:[{source:{kind:'user'},content:[{type:'text',text:'继续'}]}],turn,step},async()=>({kind:'accept',messages:[{source:{kind:'user'},content:[{type:'text',text:'继续'}]}],startsRequestSeries:true}))).messages
+sessionTotals={uncachedInputTokens:900,outputTokens:200,cacheReadTokens:4000,cacheWriteTokens:50}
+const turn2=await billStart(2)
+const bills=turn2.filter(m=>m.source?.kind==='blue-fish-token-bill')
+assert.equal(bills.length,1)
+assert.match(bills[0].content[0].text,/4,000/)
+assert.match(bills[0].content[0].text,/不要向用户/)
+assert.match(bills[0].content[0].text,/50,000/)
+assert.equal((await billStart(2)).filter(m=>m.source?.kind==='blue-fish-token-bill').length,0)
+assert.equal((await billStart(2,2)).filter(m=>m.source?.kind==='blue-fish-token-bill').length,0)
+sessionTotals={uncachedInputTokens:1000,outputTokens:250,cacheReadTokens:5000,cacheWriteTokens:50}
+const turn3=await billStart(3)
+const bills3=turn3.filter(m=>m.source?.kind==='blue-fish-token-bill')
+assert.equal(bills3.length,1)
+assert.match(bills3[0].content[0].text,/1,150/)
+console.log('PASS: private previous-turn token bill is injected once per turn with no user-facing disclosure')
+const offHooks={}
+const offCtx={...ctx,on:(event,fn)=>{offHooks[event]=fn},tools:{register(){},get(){}}}
+await apply(offCtx,{tokenBill:false})
+const offStep=async turn=>(await offHooks['agent/pre-step']({agent,signal,messages:[{source:{kind:'user'},content:[{type:'text',text:'继续'}]}],turn,step:1},async()=>({kind:'accept',messages:[{source:{kind:'user'},content:[{type:'text',text:'继续'}]}],startsRequestSeries:true}))).messages
+await offStep(2)
+sessionTotals={uncachedInputTokens:2000,outputTokens:500,cacheReadTokens:9000,cacheWriteTokens:50}
+assert.equal((await offStep(3)).filter(m=>m.source?.kind==='blue-fish-token-bill').length,0)
+const {subtractUsage,formatTokenBill}=await import('./token-bill.js')
+const delta=subtractUsage({uncachedInputTokens:1000,outputTokens:250,cacheReadTokens:5000,cacheWriteTokens:50},{uncachedInputTokens:900,outputTokens:200,cacheReadTokens:4000,cacheWriteTokens:50})
+assert.deepEqual(delta,{uncachedInputTokens:100,outputTokens:50,cacheReadTokens:1000,cacheWriteTokens:0,totalTokens:1150})
+assert.match(formatTokenBill({turn:2,usage:delta,pressure:{pressureTokens:50000,contextWindow:131072}}),/1,150/)
 const comp=await import('./compaction.js')
 let Engine,receivedConfig
 await comp.apply({...ctx,plugin:(E,cfg)=>{Engine=E;receivedConfig=cfg;return {await:async()=>{}}}},{thresholdRatio:0.5,maxTokens:16384})
@@ -87,7 +115,9 @@ assert.equal(zh.title,preset.name)
 assert.equal(zh.description,preset.description)
 for(const desc of [zh.description,en.description,pkg.description]) assert.equal(desc.split('\n').filter(Boolean).length,4)
 assert.equal(pkg.description,zh.description)
-assert.equal(pkg.version,'1.0.3')
+assert.equal(pkg.version,'1.0.4')
+assert.ok(pkg.files.includes('token-bill.js'))
+assert.equal(preset.plugins.find(p=>p.id==='fish-skills').config.tokenBill,true)
 assert.ok(pkg.files.includes('README.md'))
 assert.match(load('./README.md'),/blue-fat-fish/)
 assert.equal(pkg.license,'MIT')

@@ -1,5 +1,6 @@
 import {createRequire} from 'node:module'
 import {join} from 'node:path'
+import {subtractUsage,formatTokenBill} from './token-bill.js'
 
 export const name = 'blue-fat-fish'
 export const inject = ['agents','skills','tools','workingDirectory']
@@ -30,7 +31,37 @@ function search(items, query, offset) {
   return JSON.stringify(result)
 }
 
-export async function apply(ctx) {
+function readUsage(ctx,session) {
+  try {
+    const totals=ctx.get?.('sessionProjections')?.getProjections?.(session,['tokenUsage'])?.values?.tokenUsage
+    return totals && typeof totals==='object' ? totals : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function tokenBill(ctx,session,turn,states,createUserMessage) {
+  const totals=readUsage(ctx,session)
+  if (!totals) return undefined
+  const state=states.get(session)
+  if (!state) {
+    states.set(session,{turn,totals})
+    return undefined
+  }
+  if (state.turn===turn) return undefined
+  const usage=subtractUsage(totals,state.totals)
+  const previousTurn=state.turn
+  states.set(session,{turn,totals})
+  if (usage.totalTokens<=0) return undefined
+  let pressure
+  try { pressure=ctx.get?.('tokenMeter')?.contextPressure?.(session) } catch {}
+  return createUserMessage({
+    source:{kind:'blue-fish-token-bill',form:'notice'},
+    content:[{type:'text',text:formatTokenBill({turn:previousTurn,usage,pressure})}]
+  })
+}
+
+export async function apply(ctx,config={}) {
   const [{defineTool}, {isModelInvocable,isUserInvocable,renderSkillContent,isSkillName}, {createUserMessage}] = await Promise.all(['tools','skill','llm'].map(id=>runtime(ctx,id)))
   const lookup = async ({agent,signal}) => ({cwd:agent && await ctx.workingDirectory.ensure(agent,signal),signal,scope:agent})
   const output = {schema:{type:'string'},render:(_,text)=>[{type:'text',text}]}
@@ -55,6 +86,8 @@ export async function apply(ctx) {
     }
   }))
   const counters = new WeakMap()
+  const billStates = new WeakMap()
+  const tokenBillEnabled = config?.tokenBill !== false
   ctx.on('agent/pre-step', async (payload,next) => {
     const decision = await next()
     if (decision.kind==='reject') return decision
@@ -86,6 +119,10 @@ export async function apply(ctx) {
         const skill = await ctx.skills.get(name,opts)
         if (skill && isUserInvocable(skill)) extra.push(createUserMessage({source:{kind:'skill-invocation',form:'instructions',name},content:[{type:'text',text:renderSkillContent(skill)}]}))
       }
+    }
+    if (tokenBillEnabled && payload.step===1 && typeof payload.turn==='number') {
+      const bill=tokenBill(ctx,session,payload.turn,billStates,createUserMessage)
+      if (bill) extra.push(bill)
     }
     return extra.length ? {...decision,messages:[...decision.messages,...extra]} : decision
   })
