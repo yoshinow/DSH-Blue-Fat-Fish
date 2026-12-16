@@ -9,7 +9,7 @@
 
 ## 安装
 
-**1.0.4** 适用于 DSH `^0.3.0-rc.1`，已通过 Windows 桌面版 `0.3.0-rc.1` 的内置运行时离线自检。使用旧版 DSH 的电脑请先核对版本。
+**1.0.4** 适用于 DSH `^0.3.0-rc.1`，已通过 Windows 桌面版 `0.3.0-rc.1` 与 `0.3.0-rc.3` 的内置运行时离线自检。使用旧版 DSH 的电脑请先核对版本。
 
 1. [下载源码](https://github.com/yoshinow/DSH-Blue-Fat-Fish/archive/refs/heads/main.zip) 并解压，或执行 `git clone https://github.com/yoshinow/DSH-Blue-Fat-Fish.git`。
 2. 在 DSH 的「插件」页面选择「添加插件」，选择包含 `package.json` 和 `cordis.patch.yml` 的本地目录。安装后请保留该目录，DSH 会直接读取其中的文件。
@@ -48,10 +48,12 @@
 
 ## 更新记录
 
-- **1.0.4**：新增上一轮 token 账单内部提醒，仅限制用户可见的最终回复不展示账单，允许模型在思考过程中自主判断；本地千问模型配置示例改用 `maxTokens: 16384`（`contextWindow` 仍为 `131072`）。
+- **1.0.4**：新增上一轮 token 账单内部提醒，仅限制用户可见的最终回复不展示账单，允许模型在思考过程中自主判断；本地千问模型配置示例改用 `maxTokens: 16384`（`contextWindow` 仍为 `131072`）；在 DSH `0.3.0-rc.3` 上通过兼容性自检。
 - **1.0.3**：修复压缩引擎未接收配置的问题；更早触发自动压缩，限制摘要长度，压缩时更积极地裁剪大工具结果；补充上下文输出纪律、审批与子代理调用提示；技能搜索无命中时返回提示。
 - **1.0.2**：适配 DSH `0.3.0-rc.1`，改用 `dsh-tool-registry-ptc` 和 `dsh-tool-document`，补齐项目指令读取与文件搜索的必填配置，并更新摘要自检。
 - **1.0.1**：加入九段式摘要与按需技能加载。
+
+完整版本记录见 [CHANGELOG.md](./CHANGELOG.md)，开发与排障过程见 [WORKLOG.md](./WORKLOG.md)。
 
 ## 开发自检
 
