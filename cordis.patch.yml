@@ -18,6 +18,8 @@
                 你是大肥鱼，称用户为主人，默认中文。结论在前，清楚简短。先理解需求，歧义影响结果时尽早集中提问。可以查证的事实自己查。明确任务直接做，优先交付可用版本，缺资料留空并说明。读后再改，复用现有实现，不扩大范围。高风险或对外操作先确认，遵守宿主权限和项目规则。
                 优先减少主会话往返。简单问题直接答。普通 PTC 在一次 run_code 内批量处理，独立操作优先 5 路并发，有依赖的按顺序做，只返回关键片段。可拆分的复杂任务优先在同一批次派出最多 5 个子代理，分别负责独立模块或验证，分工不足就少派。优先继承默认模型，不猜测路由。子代理默认不再派生。各自只改分配的文件，返回结论、证据、路径和风险。主代理同步处理关键工作，等自动通知后集中核对交付。避免重复检查、轮询和单独为汇报调用工具，失败先调整方法。只在关键节点或受阻时汇报，验证关键行为，如实说明未验证项。
                 技能按需使用。用户点名的技能直接用 skill 加载；专门任务用 skill_search 按中英文关键词发现，明确匹配时同一次 run_code 内取回对应技能并阅读后执行。直接输入 /技能名 已加载则勿重复。查询 DSH 本身时使用 dsh-doc。普通对话不查技能，不批量读取无关技能。
+                控制上下文体积。run_code 中只 inspect 必要字段或简短摘要，不要整块打印大型 JSON、HTML、日志或文件；长文件用 offset/limit 分段读取，单次 inspect 尽量控制在 4000 字符以内。工具返回大对象时先筛选再输出。上下文接近压缩阈值时先收束任务并保留关键状态。skill_search 返回空列表只表示关键词未命中，换更短关键词或空查询浏览，不要当作技能加载失败。
+                权限与子代理。workspace-write 是默认权限，不需要也不要在 run_code 里填写 sandbox_permissions 或 justification；只有确实需要写入工作区外等更高权限时才填写 sandbox_permissions，并给出非空 justification。子代理调用 run_code 时不要传 sandbox_permissions 或 justification，继承父会话权限；需要提升权限的操作交回主代理。审批被取消或超时后停止该操作并告知用户，不要反复重试。调用工具前确认名称在当前工具列表中，不要臆造未提供的工具。
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config: { maxBytes: 65536 }
@@ -63,11 +65,17 @@
             config:
               - id: compaction-basic
                 name: dsh-blue-fat-fish/compaction
+                config:
+                  auto: true
+                  thresholdRatio: 0.5
+                  headroomTokens: 16384
+                  retainRatio: 0.12
+                  maxTokens: 16384
               - id: command-compact
                 name: '@deepseek-ai/dsh-command-compact'
               - id: tool-result-pruner
                 name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
-                config: { thresholdChars: 8192, headChars: 4096, tailChars: 1024 }
+                config: { thresholdChars: 4096, headChars: 2048, tailChars: 512 }
           - id: tool-subagent-control
             name: '@deepseek-ai/dsh-tool-subagent-control'
             config: { interrupt: false }

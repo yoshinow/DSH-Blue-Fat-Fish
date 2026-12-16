@@ -23,7 +23,11 @@ function search(items, query, offset) {
     return {name,description,score}
   }).filter(x => !words.length || x.score).sort((a,b) => b.score-a.score)
   const list = matches.slice(offset,offset+5).map(({name,description}) => ({name,description:description.replace(/\s+/g,' ').slice(0,120)}))
-  return JSON.stringify({list,next:offset+5<matches.length ? offset+5 : null})
+  const result = {list,next:offset+5<matches.length ? offset+5 : null}
+  if (!list.length) result.hint = offset===0
+    ? 'No matching skills. Try fewer keywords or an empty query to browse.'
+    : 'No more skills at this offset. Use next from the previous page.'
+  return JSON.stringify(result)
 }
 
 export async function apply(ctx) {
@@ -31,7 +35,7 @@ export async function apply(ctx) {
   const lookup = async ({agent,signal}) => ({cwd:agent && await ctx.workingDirectory.ensure(agent,signal),signal,scope:agent})
   const output = {schema:{type:'string'},render:(_,text)=>[{type:'text',text}]}
   ctx.tools.register(defineTool({
-    name:'skill_search',description:'Search visible skill summaries, five per page. JSON string {list:[{name,description}],next}. Pass a matching name to skill in the same batch.',
+    name:'skill_search',description:'Search visible skill summaries, five per page. JSON string {list:[{name,description}],next,hint?}. An empty list means no keyword match; try fewer keywords or query "" to browse. Pass a matching name to skill in the same batch.',
     parameters:{query:{type:'string',required:true,description:'Space-separated keywords or empty for all'},offset:{type:'number',description:'Next page offset'}}, output,
     async execute({query,offset=0}, exec) {
       if (!Number.isSafeInteger(offset) || offset<0) throw new Error('Invalid offset')

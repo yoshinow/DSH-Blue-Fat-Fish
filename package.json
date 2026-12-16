@@ -1,6 +1,6 @@
 {
   "name": "dsh-blue-fat-fish",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "engines": { "dsh": "^0.3.0-rc.1" },
   "private": true,
   "license": "MIT",

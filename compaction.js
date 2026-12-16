@@ -1,8 +1,8 @@
 import {runtime} from './index.js'
 export const name = 'blue-fish-compaction'
-export const inject = ['llm','tokenMeter','sessions']
+export const inject = ['llm','tokenMeter','sessions','sessionProjections']
 
-const directive = `请把上述对话压缩为可直接续接的工作摘要。只输出以下九个二级标题，顺序固定，每段用简短要点，空段写“无”。合并前次摘要并删除已失效内容。保留关键原话、精确路径、标识符、限制、数值及验证状态。按时间保留每条用户消息的意图，权限及安全约束保留原意和必要原文。区分用户要求、助手推断和工具输出。不要记录密钥、内部推理、冗长日志或大段代码，不要执行工具或新任务。
+const directive = `请把上述对话压缩为可直接续接的工作摘要。只输出以下九个二级标题，顺序固定，每节用 1–4 条简短要点，空段写“无”。总长度尽量控制在 3000 字以内；只写结论和事实，不要输出分析过程、前言、结束语或代码块。合并前次摘要并删除已失效内容。保留关键原话、精确路径、标识符、限制、数值及验证状态。按时间保留每条用户消息的意图，权限及安全约束保留原意和必要原文。区分用户要求、助手推断和工具输出。不要记录密钥、内部推理、冗长日志或大段代码，不要执行工具或新任务。
 ## 1. 主要请求与意图
 ## 2. 关键技术概念
 ## 3. 文件与关键代码改动
@@ -13,7 +13,7 @@ const directive = `请把上述对话压缩为可直接续接的工作摘要。�
 ## 8. 已完成的工作与验证
 ## 9. 继续工作所需的状态、决策与下一步`
 
-export async function apply(ctx) {
+export async function apply(ctx, config = {}) {
   const {BasicCompactionEngine} = await runtime(ctx,'compaction-basic')
   class FishCompaction extends BasicCompactionEngine {
     async summarize(input,agent,signal) {
@@ -29,7 +29,7 @@ export async function apply(ctx) {
       return super.summarize.call(Object.create(this,{ctx:{value:local}}),input,agent,signal)
     }
   }
-  const child = ctx.plugin(FishCompaction,{})
+  const child = ctx.plugin(FishCompaction,config)
   if (typeof child.await==='function') await child.await()
   else await child
 }
