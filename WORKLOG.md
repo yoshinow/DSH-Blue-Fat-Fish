@@ -17,10 +17,13 @@
 - 新增 `RELEASE.md`，记录 npmjs.com Trusted Publisher 字段、发布步骤和验证方法。
 - 1.0.5 用于把上述发布链路与文档同步到 npm，并验证 Trusted Publishing 自动发布。
 
-### 待完成事项
+### 1.0.5 发布验证结果
 
-- 需要用户在 npmjs.com 的 `dsh-blue-fat-fish` 包设置中把 Trusted Publisher 绑定到 GitHub `yoshinow/DSH-Blue-Fat-Fish`、工作流 `publish.yml`，并允许直接 `npm publish`；完成后旧 `NPM_TOKEN` secret 可删除。
-- 尚未创建新的 npm 版本：当前 npm 最新仍为 `1.0.4`，下次版本更新时按 `RELEASE.md` 发布并验证。
+- 用户已在 npmjs.com 完成 Trusted Publisher 配置（GitHub `yoshinow/DSH-Blue-Fat-Fish`、工作流 `publish.yml`）。
+- 提交 `a702f7b` 将版本升至 `1.0.5` 并同步发布文档；创建 GitHub Release `v1.0.5` 后，`Publish to npm` 工作流运行 `50031566581` 成功。
+- npm 发布日志显示由 GitHub Actions 生成并发布 provenance，最终版本为 `dsh-blue-fat-fish@1.0.5`，提交 `a702f7b`，完整性 `sha512-oUzwCouEOEgAMMql0RKBOR/tCxOKNezk+BtBJv0J/d1hFub0AL+YmLbBUk7ML/+5RaIXQKI48s8SevjfwyKRMg==`。
+- 本机 DSH profile 已从 `1.0.4` 更新为 `dsh-blue-fat-fish@1.0.5`（普通 npm 包目录，非 link）；插件管理器显示 `source: dsh-blue-fat-fish@1.0.5`、`enabled/installed: true`，`preset-blue-fat-fish` 为 `active`。
+- 安装包文件与仓库在 CRLF/LF 归一化后全部一致；在 DSH `0.3.0-rc.3` 下 `check.mjs` 五组全部通过。
 
 ## 2026-12-16：上下文优化、后台 token 账单与 DSH 0.3.0-rc.3 自检
 
