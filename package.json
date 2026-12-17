@@ -16,6 +16,6 @@
     "registry": "https://registry.npmjs.org/"
   },
   "exports": { ".": "./index.js", "./compaction": "./compaction.js", "./locale/*.json": "./locale/*.json", "./icon": "./icon.png" },
-  "files": ["index.js", "compaction.js", "token-bill.js", "cordis.patch.yml", "locale/*.json", "icon.png", "README.md", "CHANGELOG.md", "WORKLOG.md", "LICENSE"],
+  "files": ["index.js", "compaction.js", "token-bill.js", "cordis.patch.yml", "locale/*.json", "icon.png", "README.md", "CHANGELOG.md", "WORKLOG.md", "RELEASE.md", "LICENSE"],
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
 }

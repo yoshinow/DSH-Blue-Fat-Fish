@@ -56,6 +56,7 @@
 - **1.0.1**：加入九段式摘要与按需技能加载。
 
 完整版本记录见 [CHANGELOG.md](./CHANGELOG.md)，开发与排障过程见 [WORKLOG.md](./WORKLOG.md)。
+发布到 npm 的 Trusted Publishing 配置与步骤见 [RELEASE.md](./RELEASE.md)。
 
 ## 开发自检
 

@@ -1,5 +1,26 @@
 # 蓝色大肥鱼工作日志
 
+## 2026-12-17：切换 npm 安装并迁移到 Trusted Publishing
+
+### 本机切换为 npm 版本
+
+- npm registry 最新版本为 `dsh-blue-fat-fish@1.0.4`（另外存在早期 `0.0.0-stage`）。本地仓库先同步到用户推送的 `74ae995`（加入 npm 发布配置与检查更新说明）。
+- 从 profile 移除旧的本地 `link:` 依赖后，清理残留 junction，再由插件管理器安装 `dsh-blue-fat-fish@1.0.4`。
+- 验证：profile 依赖为 `dsh-blue-fat-fish: 1.0.4`；`node_modules/dsh-blue-fat-fish` 为普通目录；锁文件 integrity `sha512-WEkHmyM5xmk+...` 与 npm registry 一致；插件来源为 `dsh-blue-fat-fish@1.0.4`，bundle 启用、`preset-blue-fat-fish` 为 `active`。
+- 安装文件与仓库 `74ae995` 对比，除 Windows CRLF/LF 换行外内容一致；在 DSH `0.3.0-rc.3` 下 `check.mjs` 五组全部通过。
+
+### 发布链路迁移
+
+- 发现 `Publish to npm` 工作流运行 `50007212109` 在 `npm publish` 阶段失败：`EOTP`，说明仓库里的 `NPM_TOKEN` 是需要交互式一次性密码的令牌，不能用于无人值守 CI；本机 `npm whoami` 也返回 `ENEEDAUTH`。
+- 根据 GitHub Changelog `2026-07-08` 与 `2026-12-14`：绕过 2FA 的 Granular Token 已不能用于敏感账户/包管理操作，直接发布能力计划于 `2027-02-28` 停止并自动过期。因此不再采用“新造一个 bypass-2FA token”的临时方案。
+- 将 `.github/workflows/publish.yml` 改为 npm Trusted Publishing：增加 `permissions.id-token: write`，移除 `NODE_AUTH_TOKEN`，使用 Node.js 24，检查 npm CLI ≥ 11.5.1，继续先 dry-run 再 `npm publish --access public`。
+- 新增 `RELEASE.md`，记录 npmjs.com Trusted Publisher 字段、发布步骤和验证方法。
+
+### 待完成事项
+
+- 需要用户在 npmjs.com 的 `dsh-blue-fat-fish` 包设置中把 Trusted Publisher 绑定到 GitHub `yoshinow/DSH-Blue-Fat-Fish`、工作流 `publish.yml`，并允许直接 `npm publish`；完成后旧 `NPM_TOKEN` secret 可删除。
+- 尚未创建新的 npm 版本：当前 npm 最新仍为 `1.0.4`，下次版本更新时按 `RELEASE.md` 发布并验证。
+
 ## 2026-12-16：上下文优化、后台 token 账单与 DSH 0.3.0-rc.3 自检
 
 ### 诊断
