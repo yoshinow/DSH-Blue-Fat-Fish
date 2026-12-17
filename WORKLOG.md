@@ -15,6 +15,7 @@
 - 根据 GitHub Changelog `2026-07-08` 与 `2026-12-14`：绕过 2FA 的 Granular Token 已不能用于敏感账户/包管理操作，直接发布能力计划于 `2027-02-28` 停止并自动过期。因此不再采用“新造一个 bypass-2FA token”的临时方案。
 - 将 `.github/workflows/publish.yml` 改为 npm Trusted Publishing：增加 `permissions.id-token: write`，移除 `NODE_AUTH_TOKEN`，使用 Node.js 24，检查 npm CLI ≥ 11.5.1，继续先 dry-run 再 `npm publish --access public`。
 - 新增 `RELEASE.md`，记录 npmjs.com Trusted Publisher 字段、发布步骤和验证方法。
+- 1.0.5 用于把上述发布链路与文档同步到 npm，并验证 Trusted Publishing 自动发布。
 
 ### 待完成事项
 
