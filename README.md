@@ -11,9 +11,11 @@
 
 **1.0.4** 适用于 DSH `^0.3.0-rc.1`，已通过 Windows 桌面版 `0.3.0-rc.1` 与 `0.3.0-rc.3` 的内置运行时离线自检。使用旧版 DSH 的电脑请先核对版本。
 
-1. [下载源码](https://github.com/yoshinow/DSH-Blue-Fat-Fish/archive/refs/heads/main.zip) 并解压，或执行 `git clone https://github.com/yoshinow/DSH-Blue-Fat-Fish.git`。
-2. 在 DSH 的「插件」页面选择「添加插件」，选择包含 `package.json` 和 `cordis.patch.yml` 的本地目录。安装后请保留该目录，DSH 会直接读取其中的文件。
+1. 在 DSH 的「插件」页面选择「添加插件」，填写 `dsh-blue-fat-fish@1.0.4`，从 npm registry 安装。
+2. 点击插件页的「刷新」即可检查 npm 上的新版本。发现新版本后，DSH 会显示更新按钮。
 3. 新建会话，在智能体预设中选择 **蓝色大肥鱼**（`blue-fat-fish`）。已有会话沿用创建时的预设。
+
+开发者也可以 `git clone https://github.com/yoshinow/DSH-Blue-Fat-Fish.git` 后用本地目录安装，但本地链接不会显示在 DSH 的更新检查中。
 
 ## 试一试
 

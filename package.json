@@ -2,11 +2,20 @@
   "name": "dsh-blue-fat-fish",
   "version": "1.0.4",
   "engines": { "dsh": "^0.3.0-rc.1" },
-  "private": true,
   "license": "MIT",
   "type": "module",
   "description": "轻量 PTC 预设，按需加载技能。\n独立工具调用最多 5 路并发。\n复杂任务可交给子代理分工。\n九段式摘要保留需求、改动和待办。",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yoshinow/DSH-Blue-Fat-Fish.git"
+  },
+  "homepage": "https://github.com/yoshinow/DSH-Blue-Fat-Fish#readme",
+  "bugs": "https://github.com/yoshinow/DSH-Blue-Fat-Fish/issues",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "exports": { ".": "./index.js", "./compaction": "./compaction.js", "./locale/*.json": "./locale/*.json", "./icon": "./icon.png" },
-  "files": ["index.js", "compaction.js", "token-bill.js", "cordis.patch.yml", "locale/*.json", "icon.png", "README.md", "CHANGELOG.md", "WORKLOG.md"],
+  "files": ["index.js", "compaction.js", "token-bill.js", "cordis.patch.yml", "locale/*.json", "icon.png", "README.md", "CHANGELOG.md", "WORKLOG.md", "LICENSE"],
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
 }
