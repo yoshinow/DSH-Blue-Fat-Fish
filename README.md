@@ -7,9 +7,9 @@
 <p align="center">
   <img src="https://img.shields.io/badge/version-1.0.6-2563EB" alt="版本 1.0.6">
   <img src="https://img.shields.io/npm/v/dsh-blue-fat-fish?label=npm&color=CB3837" alt="npm 版本">
-  <img src="https://img.shields.io/badge/DSH-%5E0.3.0--rc.1-0EA5E9" alt="DSH 兼容版本">
-  <img src="https://img.shields.io/badge/Codex-compatible-7C3AED" alt="Codex">
-  <img src="https://img.shields.io/badge/Antigravity-compatible-14B8A6" alt="Antigravity">
+  <img src="https://img.shields.io/badge/Made%20with-DSH-0EA5E9" alt="参与制作：DSH">
+  <img src="https://img.shields.io/badge/Made%20with-Codex-7C3AED" alt="参与制作：Codex">
+  <img src="https://img.shields.io/badge/Made%20with-Antigravity-14B8A6" alt="参与制作：Antigravity">
   <img src="https://img.shields.io/badge/updated-2026--12--25-64748B" alt="更新日期 2026-12-25">
 </p>
 
