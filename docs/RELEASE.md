@@ -17,7 +17,7 @@
 
 ## 每次发布
 
-1. 更新 `package.json` 的版本号，并同步更新 `CHANGELOG.md`、`WORKLOG.md` 和 README。
+1. 更新 `package.json` 的版本号，并同步更新 `docs/releases/CHANGELOG.md`、`docs/WORKLOG.md` 和 README。
 2. 在 DSH 0.3.0-rc.3 或当前支持的版本上运行 `check.mjs`，确认全部通过。
 3. 提交并推送 GitHub `main`。
 4. 在 GitHub 创建 Release：tag 使用 `v<package.json version>`，例如 `v1.0.5`；或到 Actions 手动运行 `Publish to npm` 工作流。工作流会先检查 tag 与版本号一致，再执行 `npm publish --dry-run` 和 `npm publish`。

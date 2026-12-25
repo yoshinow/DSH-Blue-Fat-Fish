@@ -1,15 +1,66 @@
 import assert from 'node:assert/strict'
+import {spawnSync} from 'node:child_process'
 import {createRequire} from 'node:module'
-import {readFileSync} from 'node:fs'
-import {join} from 'node:path'
-const r=createRequire(join(process.env.DSH_INSTALL_DIR,'package.json'))
+import {existsSync,mkdtempSync,readFileSync,rmSync} from 'node:fs'
+import {dirname,join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {Readable} from 'node:stream'
+import {fileURLToPath} from 'node:url'
+// Plain `npm test` runs under the system Node, which cannot read DSH's app.asar modules.
+// Re-exec inside the installed DSH runtime when it is available on this machine.
+if (!process.versions.electron) {
+  const executable=process.env.DSH_NODE_EXECUTABLE || join(process.env.LOCALAPPDATA ?? '', 'Programs', 'DeepSeek Harness', 'DeepSeek Harness.exe')
+  if (existsSync(executable)) {
+    const env={...process.env,ELECTRON_RUN_AS_NODE:'1'}
+    if (!env.DSH_INSTALL_DIR) env.DSH_INSTALL_DIR=join(dirname(executable),'resources','app.asar','dsh','node_modules','@deepseek-ai','dsh')
+    const child=spawnSync(executable,[fileURLToPath(import.meta.url)],{stdio:'inherit',env})
+    if (child.error) throw child.error
+    process.exit(child.status ?? 1)
+  }
+}
+const dshInstallDir=process.env.DSH_INSTALL_DIR
+const r=createRequire(join(dshInstallDir||process.cwd(),'package.json'))
 const mod=n=>r('@deepseek-ai/'+n)
+const testSettingsDir=mkdtempSync(join(tmpdir(),'dsh-blue-fat-fish-test-'))
+const testSettingsFile=join(testSettingsDir,'settings.json')
+process.env.DSH_BLUE_FAT_FISH_SETTINGS=testSettingsFile
+process.once('exit',()=>rmSync(testSettingsDir,{recursive:true,force:true}))
 const fixture=(name,description,visible=true)=>({name,description,provider:'fixture',invocation:{modelInvocable:visible,userInvocable:true},content:'SECRET_BODY_'+name})
-const items=[fixture('office-xlsx','电子表格'),fixture('article','写作'),fixture('private','表格',false),...Array.from({length:40},(_,i)=>fixture('sheet-'+i,'表格'))]
+const items=[fixture('office-xlsx','电子表格'),fixture('article','写作'),fixture('download-resources','下载资源'),fixture('private','表格',false),...Array.from({length:40},(_,i)=>fixture('sheet-'+i,'表格'))]
 const hooks={},tools={},reads=[]
 let sessionTotals={uncachedInputTokens:0,outputTokens:0,cacheReadTokens:0,cacheWriteTokens:0}
-const ctx={loader:{import:async id=>r(id)},workingDirectory:{ensure:async()=>process.cwd()},skills:{list:async()=>items.map(({content,...rest})=>rest),get:async n=>{reads.push(n);return items.find(s=>s.name===n)}},tools:{register:t=>{tools[t.name]=t},get:n=>tools[n]},on:(event,fn)=>{hooks[event]=fn},get:name=>name==='sessionProjections'?{getProjections:()=>({values:{tokenUsage:{...sessionTotals}}})}:name==='tokenMeter'?{contextPressure:()=>({pressureTokens:50000,contextWindow:131072})}:undefined}
-const {apply}=await import('./index.js')
+const ctx={loader:{import:async id=>id==='@deepseek-ai/dsh-tools'?{defineTool:definition=>definition}:id==='@deepseek-ai/dsh-skill'?{isModelInvocable:s=>s.invocation.modelInvocable,isUserInvocable:s=>s.invocation.userInvocable,renderSkillContent:s=>s.content,isSkillName:n=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(n)}:id==='@deepseek-ai/dsh-llm'?{createUserMessage:message=>message}:r(id)},workingDirectory:{ensure:async()=>process.cwd()},skills:{list:async()=>items.map(({content,...rest})=>rest),get:async n=>{reads.push(n);return items.find(s=>s.name===n)}},tools:{register:t=>{tools[t.name]=t},get:n=>tools[n]},on:(event,fn)=>{hooks[event]=fn},get:name=>name==='sessionProjections'?{getProjections:()=>({values:{tokenUsage:{...sessionTotals}}})}:name==='tokenMeter'?{contextPressure:()=>({pressureTokens:50000,contextWindow:131072})}:undefined}
+// The desktop Host imports plugins without the shell tool's DSH_INSTALL_DIR.
+delete process.env.DSH_INSTALL_DIR
+const {apply,Config,downloadModeGuidance,normalizeDownloadMode,readSavedDownloadMode,writeSavedDownloadMode}=await import('./index.js')
+assert.equal(Config({}).downloadMode,'direct-first')
+assert.equal(Config({downloadMode:'speed-first'}).downloadMode,'speed-first')
+assert.throws(()=>Config({downloadMode:'invalid'}))
+const Z=mod('schemastery')
+const roundTrip=new Z(Config.toJSON())
+assert.deepEqual(roundTrip({}),{tokenBill:true,downloadMode:'direct-first',clientHostOnly:false})
+assert.equal(roundTrip({downloadMode:'speed-first'}).downloadMode,'speed-first')
+assert.throws(()=>roundTrip({downloadMode:'invalid'}))
+assert.equal(typeof Config.meta,'object')
+assert.notEqual(Config.meta,null)
+assert.equal(Config.type,'object')
+assert.equal(typeof Config.dict?.tokenBill?.meta,'object')
+assert.notEqual(Config.dict?.tokenBill?.meta,null)
+assert.equal(typeof Config.dict?.downloadMode?.meta,'object')
+assert.notEqual(Config.dict?.downloadMode?.meta,null)
+assert.ok(Array.isArray(Config.dict?.downloadMode?.list) && Config.dict.downloadMode.list.every(item=>typeof item?.meta==='object' && item.meta!==null))
+assert.equal(typeof Config.dict?.clientHostOnly?.meta,'object')
+assert.notEqual(Config.dict?.clientHostOnly?.meta,null)
+assert.match(downloadModeGuidance('direct-first'),/直连优先/)
+assert.match(downloadModeGuidance('speed-first'),/速度优先/)
+assert.equal(normalizeDownloadMode('speed-first'),'speed-first')
+assert.equal(normalizeDownloadMode('invalid'),'direct-first')
+assert.equal(readSavedDownloadMode(),undefined)
+assert.throws(()=>writeSavedDownloadMode('invalid'))
+writeSavedDownloadMode('speed-first')
+assert.equal(readSavedDownloadMode(),'speed-first')
+rmSync(testSettingsFile,{force:true})
+console.log('PASS: plugin settings expose validated direct-first and speed-first defaults')
 await apply(ctx)
 const agent={session:{seq:0,eventAt:i=>({type:i%2?'step/start':'tool/result'})}}
 const signal=new AbortController().signal
@@ -22,8 +73,59 @@ const noMatch=JSON.parse(await invoke('skill_search',{query:'definitely-no-such-
 assert.equal(noMatch.list.length,0);assert.match(noMatch.hint,/browse/i)
 await assert.rejects(invoke('skill',{name:'private'}));assert.equal(reads.length,0)
 assert.match(JSON.stringify(await invoke('skill',{name:'article'})),/SECRET_BODY_article/)
+const downloadSkillText=JSON.stringify(await invoke('skill',{name:'download-resources'}))
+assert.match(downloadSkillText,/默认下载策略：直连优先/)
+assert.match(downloadSkillText,/SECRET_BODY_download-resources/)
+assert.match(JSON.stringify(await invoke('skill_search',{query:'下载 资源'})),/download-resources/)
+assert.match(JSON.stringify(await start('/download-resources')),/默认下载策略：直连优先/)
+const speedHooks={}
+const speedTools={};const speedCtx={...ctx,tools:{register:t=>{speedTools[t.name]=t},get:n=>speedTools[n]},on:(event,fn)=>{speedHooks[event]=fn}}
+await apply(speedCtx,{downloadMode:'speed-first'})
+assert.match(JSON.stringify(await speedTools.skill.execute({name:'download-resources'},{agent,signal})),/默认下载策略：速度优先/)
+const speedMessages=[{source:{kind:'user'},content:[{type:'text',text:'/download-resources'}]}]
+assert.match(JSON.stringify((await speedHooks['agent/pre-step']({agent,signal,messages:speedMessages,turn:1,step:1},async()=>({kind:'accept',messages:speedMessages,startsRequestSeries:true}))).messages),/默认下载策略：速度优先/)
+// A choice saved from the settings page overrides the YAML default and reaches both skill paths.
+const readsBeforeSaved=reads.length
+writeSavedDownloadMode('speed-first')
+const savedHooks={},savedTools={}
+const savedCtx={...ctx,tools:{register:t=>{savedTools[t.name]=t},get:n=>savedTools[n]},on:(event,fn)=>{savedHooks[event]=fn}}
+await apply(savedCtx,{downloadMode:'direct-first'})
+assert.match(JSON.stringify(await savedTools.skill.execute({name:'download-resources'},{agent,signal})),/默认下载策略：速度优先/)
+assert.match(JSON.stringify((await savedHooks['agent/pre-step']({agent,signal,messages:speedMessages,turn:1,step:1},async()=>({kind:'accept',messages:speedMessages,startsRequestSeries:true}))).messages),/默认下载策略：速度优先/)
+rmSync(testSettingsFile,{force:true})
+reads.length=readsBeforeSaved
+console.log('PASS: saved download preference overrides YAML default and reaches skill tool and slash invocation')
+let routeHandler
+const routeCtx={...ctx,inject(names,callback){if(names.includes('webServer'))callback({effect:fn=>fn(),webServer:{register(route){routeHandler=route.handler;return()=>{}}}})},tools:{register(){},get(){}},on:()=>{}}
+await apply(routeCtx,{downloadMode:'direct-first'})
+assert.equal(typeof routeHandler,'function')
+const callRoute=async(method,body)=>{
+  const req=Readable.from(body===undefined?[]:[JSON.stringify(body)])
+  req.method=method
+  const out={}
+  const res={writeHead(status,headers){out.status=status;out.headers=headers},end(text){out.body=JSON.parse(text)}}
+  await routeHandler(req,res)
+  return out
+}
+const routeGet=await callRoute('GET')
+assert.equal(routeGet.status,200)
+assert.equal(routeGet.body.downloadMode,'direct-first')
+assert.equal(routeGet.body.saved,false)
+const routePost=await callRoute('POST',{downloadMode:'speed-first'})
+assert.equal(routePost.status,200)
+assert.equal(routePost.body.downloadMode,'speed-first')
+assert.equal(readSavedDownloadMode(),'speed-first')
+assert.equal((await callRoute('GET')).body.downloadMode,'speed-first')
+assert.equal((await callRoute('POST',{downloadMode:'invalid'})).status,400)
+assert.equal((await callRoute('DELETE')).status,405)
+rmSync(testSettingsFile,{force:true})
+console.log('PASS: settings route reads, validates, saves and reports the selected download mode')
+const hostOnlyTools={}
+await apply({...routeCtx,tools:{register:tool=>{hostOnlyTools[tool.name]=tool},get:()=>undefined},inject(){throw new Error('client host row must not inject services')}},{clientHostOnly:true})
+assert.deepEqual(Object.keys(hostOnlyTools),[])
+console.log('PASS: client host scan row registers no tools or routes')
 assert.equal((await start('/private','tool')).length,1)
-assert.match(JSON.stringify(await start('/private /private')),/SECRET_BODY_private/);assert.deepEqual(reads,['article','private'])
+assert.match(JSON.stringify(await start('/private /private')),/SECRET_BODY_private/);assert.deepEqual(reads,['article','download-resources','download-resources','download-resources','download-resources','private'])
 assert.equal((await start('继续','user',78)).length,1)
 assert.match(JSON.stringify(await start('继续','user',79)),/80/)
 assert.equal((await start('继续','user',80)).length,1)
@@ -74,7 +176,11 @@ assert.equal(req.messages.length,2);assert.equal(req.messages[0],input.messages[
 assert.ok(req.messages[1].content[0].text.length<1600)
 console.log('PASS: native compaction invokes nine-section directive with preserved prefix, no network')
 const load=p=>readFileSync(new URL(p,import.meta.url),'utf8')
-const preset=r('yaml').parse(load('./cordis.patch.yml'),{customTags:[{tag:'!!js',resolve:s=>s}],logLevel:'silent'})[0].insert[0].config
+const patchRows=r('yaml').parse(load('./cordis.patch.yml'),{customTags:[{tag:'!!js',resolve:s=>s}],logLevel:'silent'})[0].insert
+const clientHostRow=patchRows.find(row=>row.id==='blue-fat-fish-client-host')
+assert.equal(clientHostRow?.name,'dsh-blue-fat-fish')
+assert.equal(clientHostRow?.config.clientHostOnly,true)
+const preset=patchRows.find(row=>row.name==='@deepseek-ai/dsh-agent-preset').config
 assert.equal(preset.name,'蓝色大肥鱼');assert.notEqual(preset.id,'ptc')
 for (const id of ['agent-instructions','tool-fs-search']) {
   const row=preset.plugins.find(p=>p.id===id)
@@ -115,17 +221,61 @@ assert.equal(zh.title,preset.name)
 assert.equal(zh.description,preset.description)
 for(const desc of [zh.description,en.description,pkg.description]) assert.equal(desc.split('\n').filter(Boolean).length,4)
 assert.equal(pkg.description,zh.description)
-assert.equal(pkg.version,'1.0.5')
+assert.equal(pkg.version,'1.0.6')
 assert.ok(pkg.files.includes('token-bill.js'))
-assert.ok(pkg.files.includes('CHANGELOG.md'))
-assert.ok(pkg.files.includes('WORKLOG.md'))
-assert.ok(pkg.files.includes('RELEASE.md'))
+assert.ok(pkg.files.includes('client.js'))
+assert.equal(pkg.exports['./client'],'./client.js')
+assert.equal(pkg.exports['./assets/icon.png'],'./icon.png')
+assert.equal(pkg.dsh.client.platform,'web')
+assert.equal(pkg.dsh.client.immediately,true)
+assert.ok(pkg.files.includes('docs/releases/CHANGELOG.md'))
+assert.ok(!pkg.files.includes('docs/WORKLOG.md'))
+assert.ok(!pkg.files.includes('docs/RELEASE.md'))
 assert.equal(preset.plugins.find(p=>p.id==='fish-skills').config.tokenBill,true)
 assert.ok(pkg.files.includes('README.md'))
+assert.ok(pkg.files.some(file=>file==='skills/**/*.md' || file==='skills/**' || file==='skills/*' || file==='skills'))
+const clientSource=load('./client.js')
+let clientDefinition
+new Function('window',clientSource)({__ModuleLoader__:{load(definition){clientDefinition=definition}}})
+assert.equal(clientDefinition.id,'dsh-blue-fat-fish')
+const fakeReact={createElement:(type,props)=>({type,props}),useState:value=>[value,()=>{}],useCallback:fn=>fn,useEffect:()=>{}}
+const clientModule=clientDefinition.factory(name=>name==='react'?fakeReact:{})
+let sectionRegistration
+let iconRegistration
+clientModule.apply({slots:{inject(name,callback){if(name==='settings.section'||name==='settings.section.icon')callback()},register(definition,component){if(definition.name==='settings.section')sectionRegistration={...definition,component};else iconRegistration={...definition,component};return()=>{}}}})
+assert.equal(sectionRegistration.name,'settings.section')
+assert.equal(sectionRegistration.id,'blue-fat-fish')
+assert.equal(sectionRegistration.label(),'蓝色大肥鱼')
+assert.equal(typeof sectionRegistration.component,'function')
+assert.equal(iconRegistration.name,'settings.section.icon')
+assert.equal(iconRegistration.id,'blue-fat-fish')
+const iconImage=iconRegistration.component({size:20})
+assert.equal(iconImage.type,'img')
+assert.equal(iconImage.props.src,'/plugins/dsh-blue-fat-fish/assets/icon.png')
+assert.equal(iconImage.props.width,20)
+console.log('PASS: client registers the blue-fat-fish settings section and plugin-image nav icon, with packaged exports')
+const patch=load('./cordis.patch.yml')
+assert.match(patch,/customSkillDirs:\s*!!js/)
+assert.match(patch,/resolve\('dsh-blue-fat-fish'\)/)
+assert.match(patch,/resolve\('@deepseek-ai\/dsh-agent-preset\/package\.json'\)/)
+assert.match(patch,/path\.join\(path\.dirname\(/)
+assert.match(patch,/'skills'/)
+assert.match(patch,/resolve\('dsh-blue-fat-fish'\)/)
+const downloadSkill=load('./skills/download-resources/SKILL.md')
+assert.match(downloadSkill,/速度优先/)
+assert.match(downloadSkill,/直连优先/)
+assert.match(downloadSkill,/skill_search/)
+assert.match(downloadSkill,/真实.*测速/)
+assert.match(downloadSkill,/mirror|镜像/i)
+assert.match(downloadSkill,/proxy|代理/i)
+assert.match(downloadSkill,/不要.*凭据|凭据.*不要/)
 assert.match(load('./README.md'),/blue-fat-fish/)
-assert.match(load('./README.md'),/0\.3\.0-rc\.3/)
-assert.match(load('./CHANGELOG.md'),/1\.0\.4/)
-assert.match(load('./WORKLOG.md'),/0\.3\.0-rc\.3/)
+assert.match(load('./README.md'),/0\.3\.0-rc\.1/)
+assert.match(load('./docs/releases/CHANGELOG.md'),/1\.0\.4/)
+assert.match(load('./docs/WORKLOG.md'),/下载择路边界/)
+assert.match(load('./docs/RELEASE.md'),/Trusted Publishing/)
+assert.match(load('./README.md'),/docs\/releases\/CHANGELOG\.md/)
+assert.match(load('./docs/WORKLOG.md'),/0\.3\.0-rc\.3/)
 assert.equal(pkg.license,'MIT')
 const icon=readFileSync(new URL(pkg.exports['./icon'],import.meta.url))
 assert.ok(pkg.files.includes(pkg.exports['./icon'].slice(2)))

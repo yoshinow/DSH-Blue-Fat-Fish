@@ -1,17 +1,29 @@
-<img src="./icon.png" width="100" height="100" align="right" alt="蓝色大肥鱼">
-
 # 蓝色大肥鱼 · DSH-Blue Fat Fish
+
+<p align="center">
+  <img src="./icon.png" width="128" height="128" alt="蓝色大肥鱼插件图标">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/version-1.0.6-2563EB" alt="版本 1.0.6">
+  <img src="https://img.shields.io/npm/v/dsh-blue-fat-fish?label=npm&color=CB3837" alt="npm 版本">
+  <img src="https://img.shields.io/badge/DSH-%5E0.3.0--rc.1-0EA5E9" alt="DSH 兼容版本">
+  <img src="https://img.shields.io/badge/Codex-compatible-7C3AED" alt="Codex">
+  <img src="https://img.shields.io/badge/Antigravity-compatible-14B8A6" alt="Antigravity">
+  <img src="https://img.shields.io/badge/updated-2026--12--25-64748B" alt="更新日期 2026-12-25">
+</p>
 
 蓝色大肥鱼是为 DeepSeek Harness 设计的轻量 PTC 智能体预设。<br>
 日常对话按需加载技能，也可以用 `/技能名` 直接指定。<br>
+下载资源时可按需加载下载技能，依据用户偏好的速度优先或直连优先选择可用线路。<br>
 独立工具调用最多 5 路并发，复杂任务可由子代理分工。<br>
 长对话压缩时，九段式摘要会记下需求、改动和待办，方便继续工作。
 
 ## 安装
 
-**1.0.5** 适用于 DSH `^0.3.0-rc.1`，已通过 Windows 桌面版 `0.3.0-rc.1` 与 `0.3.0-rc.3` 的内置运行时离线自检。使用旧版 DSH 的电脑请先核对版本。
+**1.0.6** 适用于 DSH `^0.3.0-rc.1`。使用旧版 DSH 的电脑请先核对版本；本版自检与验证记录见[工作日志](./docs/WORKLOG.md)。
 
-1. 在 DSH 的「插件」页面选择「添加插件」，填写 `dsh-blue-fat-fish@1.0.4`，从 npm registry 安装。
+1. 在 DSH 的「插件」页面选择「添加插件」，填写 `dsh-blue-fat-fish@1.0.6`，从 npm registry 安装。
 2. 点击插件页的「刷新」即可检查 npm 上的新版本。发现新版本后，DSH 会显示更新按钮。
 3. 新建会话，在智能体预设中选择 **蓝色大肥鱼**（`blue-fat-fish`）。已有会话沿用创建时的预设。
 
@@ -22,10 +34,17 @@
 | 想做的事 | 可以这样说 |
 | --- | --- |
 | 指定技能 | `/office 检查这份工作簿，列出需要复核的公式。` |
+| 下载资源 | `优先直连下载这个 GitHub Release；如果明显过慢，再查找适用镜像或我已配置的代理。` |
 | 并行检查 | `分别检查项目的依赖、测试和文档，汇总发现的问题。` |
 | 接续任务 | `根据前面的讨论，列出已经完成的改动和接下来要做的事。` |
 
-技能取决于本机安装情况。并发上限适用于同一段 PTC 程序内允许并行的工具调用，有依赖的操作仍按顺序执行。
+技能取决于本机安装情况。内置下载技能会随插件包安装到 DSH 的技能发现目录，并只在搜索或点名时读取；它只提供按需决策指导，不拦截网络请求或自行测速，实际线路测试依赖当前可用的下载工具返回。并发上限适用于同一段 PTC 程序内允许并行的工具调用，有依赖的操作仍按顺序执行。
+
+## 下载方式设置
+
+打开 DSH「设置」，在左侧选择 **蓝色大肥鱼**，即可在「下载线路策略」中选择 **直连优先** 或 **速度优先**。选择会立即保存到 `~/.dsh/dsh-blue-fat-fish.json`，并覆盖预设配置中的默认值；后续通过 `skill` 工具或 `/download-resources` 加载下载技能时，注入的策略会随选择更新。对话中明确指定的下载策略仍然优先于这里的默认值。
+
+直连优先会先尝试官方原始地址，预计明显过慢或失败时再考虑适用镜像和已配置代理；速度优先会比较可用线路的实测表现并估算完整下载耗时。这里的设置只影响下载技能的策略指导，不会拦截或重写网络请求，也不会自动测速。
 
 ## 上下文与压缩
 
@@ -48,16 +67,7 @@
 - **技能搜索没有结果**：`skill_search` 返回空列表只表示关键词没有命中，可以换更短的关键词或用空查询浏览；`skill` 只能加载当前 Agent 可见且允许模型调用的技能。
 - **提示未知工具**：例如 `unknown tool "timeline_tasks"`，通常是提供该工具的插件没有在当前预设或会话中注册，不是本预设内置工具。
 
-## 更新记录
-
-- **1.0.5**：迁移 npm 自动发布到 Trusted Publishing（OIDC），补充发布说明并同步文档；预设运行逻辑不变。
-- **1.0.4**：新增上一轮 token 账单内部提醒，仅限制用户可见的最终回复不展示账单，允许模型在思考过程中自主判断；本地千问模型配置示例改用 `maxTokens: 16384`（`contextWindow` 仍为 `131072`）；在 DSH `0.3.0-rc.3` 上通过兼容性自检。
-- **1.0.3**：修复压缩引擎未接收配置的问题；更早触发自动压缩，限制摘要长度，压缩时更积极地裁剪大工具结果；补充上下文输出纪律、审批与子代理调用提示；技能搜索无命中时返回提示。
-- **1.0.2**：适配 DSH `0.3.0-rc.1`，改用 `dsh-tool-registry-ptc` 和 `dsh-tool-document`，补齐项目指令读取与文件搜索的必填配置，并更新摘要自检。
-- **1.0.1**：加入九段式摘要与按需技能加载。
-
-完整版本记录见 [CHANGELOG.md](./CHANGELOG.md)，开发与排障过程见 [WORKLOG.md](./WORKLOG.md)。
-发布到 npm 的 Trusted Publishing 配置与步骤见 [RELEASE.md](./RELEASE.md)。
+完整版本记录见[更新日志](./docs/releases/CHANGELOG.md)，开发与排障过程见[工作日志](./docs/WORKLOG.md)。npm Trusted Publishing 配置与步骤见[发布说明](./docs/RELEASE.md)。
 
 ## 开发自检
 

@@ -1,4 +1,7 @@
 - insert:
+    - id: blue-fat-fish-client-host
+      name: dsh-blue-fat-fish
+      config: { clientHostOnly: true }
     - id: preset-blue-fat-fish
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -44,11 +47,10 @@
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
             config:
-              customSkillDirs:
-                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+              customSkillDirs: !!js "(() => { const path = process.getBuiltinModule('node:path'); const mod = process.getBuiltinModule('node:module'); const require = mod.createRequire(baseUrl); const dirs = []; try { dirs.push(path.join(path.dirname(require.resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')); } catch (err) { console.warn('[dsh-blue-fat-fish] skill-filesystem: failed to resolve DSH preset skills:', err?.message ?? String(err)); } try { dirs.push(path.join(path.dirname(require.resolve('dsh-blue-fat-fish')), 'skills')); } catch (err) { console.warn('[dsh-blue-fat-fish] skill-filesystem: failed to resolve plugin skills:', err?.message ?? String(err)); } return dirs; })()"
           - id: fish-skills
             name: dsh-blue-fat-fish
-            config: { tokenBill: true }
+            config: { tokenBill: true, downloadMode: direct-first }
           - id: planning
             name: cordis:group
             group: true

@@ -1,6 +1,6 @@
 {
   "name": "dsh-blue-fat-fish",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "engines": { "dsh": "^0.3.0-rc.1" },
   "license": "MIT",
   "type": "module",
@@ -15,7 +15,17 @@
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
-  "exports": { ".": "./index.js", "./compaction": "./compaction.js", "./locale/*.json": "./locale/*.json", "./icon": "./icon.png" },
-  "files": ["index.js", "compaction.js", "token-bill.js", "cordis.patch.yml", "locale/*.json", "icon.png", "README.md", "CHANGELOG.md", "WORKLOG.md", "RELEASE.md", "LICENSE"],
-  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+  "scripts": {
+    "test": "node ./check.mjs"
+  },
+  "exports": { ".": "./index.js", "./compaction": "./compaction.js", "./client": "./client.js", "./locale/*.json": "./locale/*.json", "./icon": "./icon.png", "./assets/icon.png": "./icon.png" },
+  "files": ["index.js", "compaction.js", "token-bill.js", "client.js", "cordis.patch.yml", "locale/*.json", "skills/**/*.md", "icon.png", "README.md", "docs/releases/CHANGELOG.md", "LICENSE"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-runtime"]
+    }
+  }
 }
