@@ -16,7 +16,8 @@ try {
 }
 export const name = 'blue-fat-fish'
 export const inject = ['agents','skills','tools','workingDirectory']
-const tokenBillDescription='在每轮开始时提供上一轮 token 消耗作为内部参考。'
+const tokenBillDescription='账单提醒。测试功能：每轮账单都会发给AI，然而并不知道AI会干什么！'
+const stepReminderDescription='100 步提醒。仅在会话第 80、90 步提醒 AI，不限制实际步数。'
 const downloadModeDescription='下载资源时的默认线路选择策略；对话中明确指定的策略优先。'
 const clientHostOnlyDescription='仅作为客户端设置页的宿主扫描入口，不注册工具或路由。'
 const downloadModeFields={
@@ -33,6 +34,9 @@ function validateFallbackConfig(value) {
   if (value.tokenBill!==undefined && typeof value.tokenBill!=='boolean') {
     return {issues:[{message:'$.tokenBill expected boolean',path:['tokenBill']}]}
   }
+  if (value.stepReminder!==undefined && typeof value.stepReminder!=='boolean') {
+    return {issues:[{message:'$.stepReminder expected boolean',path:['stepReminder']}]}
+  }
   if (value.clientHostOnly!==undefined && typeof value.clientHostOnly!=='boolean') {
     return {issues:[{message:'$.clientHostOnly expected boolean',path:['clientHostOnly']}]}
   }
@@ -40,7 +44,7 @@ function validateFallbackConfig(value) {
   if (!downloadModes.includes(downloadMode)) {
     return {issues:[{message:`$.downloadMode expected "direct-first" | "speed-first" but got ${JSON.stringify(downloadMode)}`,path:['downloadMode']}]}
   }
-  return {value:{tokenBill:value.tokenBill===undefined ? true : value.tokenBill,downloadMode,clientHostOnly:value.clientHostOnly===true}}
+  return {value:{tokenBill:value.tokenBill??true,stepReminder:value.stepReminder??true,downloadMode,clientHostOnly:value.clientHostOnly===true}}
 }
 
 function fallbackConfig(value) {
@@ -53,6 +57,7 @@ fallbackConfig.type='object'
 fallbackConfig.meta={default:{}}
 fallbackConfig.dict={
   tokenBill:{type:'boolean',meta:{default:true,description:tokenBillDescription}},
+  stepReminder:{type:'boolean',meta:{default:true,description:stepReminderDescription}},
   downloadMode:{
     type:'union',
     meta:{default:'direct-first',description:downloadModeDescription},
@@ -72,13 +77,15 @@ fallbackConfig.toJSON=()=>({
     6:{type:'const',meta:{description:downloadModeFields['speed-first']},value:'speed-first'},
     9:{type:'union',meta:{default:'direct-first',description:downloadModeDescription},list:[4,6]},
     11:{type:'boolean',meta:{default:false,description:clientHostOnlyDescription}},
-    10:{type:'object',meta:{default:{}},dict:{tokenBill:2,downloadMode:9,clientHostOnly:11}},
+    12:{type:'boolean',meta:{default:true,description:stepReminderDescription}},
+    10:{type:'object',meta:{default:{}},dict:{tokenBill:2,stepReminder:12,downloadMode:9,clientHostOnly:11}},
   },
 })
 
 export const Config = Schema
   ? Schema.object({
       tokenBill: Schema.boolean().default(true).description(tokenBillDescription),
+      stepReminder: Schema.boolean().default(true).description(stepReminderDescription),
       downloadMode: Schema.union([
         Schema.const('direct-first').description(downloadModeFields['direct-first']),
         Schema.const('speed-first').description(downloadModeFields['speed-first']),
@@ -102,28 +109,51 @@ export function settingsFilePath() {
   return path.join(home,'dsh-blue-fat-fish.json')
 }
 
-export function readSavedDownloadMode() {
+const settingValidators={
+  downloadMode:value=>downloadModes.includes(value),
+  tokenBill:value=>typeof value==='boolean',
+  stepReminder:value=>typeof value==='boolean',
+}
+
+function readSettings(strict=false) {
   try {
     const data=JSON.parse(fs.readFileSync(settingsFilePath(),'utf8'))
-    return downloadModes.includes(data?.downloadMode) ? data.downloadMode : undefined
-  } catch {
-    return undefined
+    if (!data || typeof data!=='object' || Array.isArray(data)) throw new Error('Invalid settings file')
+    return data
+  } catch (error) {
+    if (strict && error.code!=='ENOENT') throw error
+    return {}
   }
+}
+
+function validSettings(data) {
+  return Object.fromEntries(Object.entries(data).filter(([key,value])=>
+    Object.hasOwn(settingValidators,key) && settingValidators[key](value)))
+}
+
+export function readSavedDownloadMode() {
+  return validSettings(readSettings()).downloadMode
 }
 
 export function writeSavedDownloadMode(mode) {
   if (!downloadModes.includes(mode)) throw new Error(`Unsupported download mode: ${mode}`)
+  saveSettings({downloadMode:mode})
+  return settingsFilePath()
+}
+
+function saveSettings(patch) {
+  const next={...readSettings(true),...patch}
   const file=settingsFilePath()
   fs.mkdirSync(path.dirname(file),{recursive:true})
   const temp=`${file}.${process.pid}.${Date.now()}.tmp`
-  fs.writeFileSync(temp,`${JSON.stringify({downloadMode:mode},null,2)}\n`,'utf8')
   try {
+    fs.writeFileSync(temp,`${JSON.stringify(next,null,2)}\n`,'utf8')
     fs.renameSync(temp,file)
   } catch (error) {
     try { fs.rmSync(temp,{force:true}) } catch {}
     throw error
   }
-  return file
+  return validSettings(next)
 }
 
 function readJsonBody(req,limit=16384) {
@@ -224,8 +254,11 @@ export async function apply(ctx,config={}) {
   const lookup = async ({agent,signal}) => ({cwd:agent && await ctx.workingDirectory.ensure(agent,signal),signal,scope:agent})
   const output = {schema:{type:'string'},render:(_,text)=>[{type:'text',text}]}
   const defaultDownloadMode=normalizeDownloadMode(config?.downloadMode)
-  let activeDownloadMode=readSavedDownloadMode() ?? defaultDownloadMode
-  const effectiveConfig=()=>({...config,downloadMode:activeDownloadMode})
+  const defaults={downloadMode:defaultDownloadMode,tokenBill:config.tokenBill!==false,stepReminder:config.stepReminder!==false}
+  let saved=validSettings(readSettings())
+  const effectiveConfig=()=>({...defaults,...saved})
+  const settingsResponse=()=>({ok:true,...effectiveConfig(),defaultMode:defaultDownloadMode,saved:saved.downloadMode!==undefined})
+  let billStates=new WeakMap()
   ctx.tools.register(defineTool({
     name:'skill_search',description:'Search visible skill summaries, five per page. JSON string {list:[{name,description}],next,hint?}. An empty list means no keyword match; try fewer keywords or query "" to browse. Pass a matching name to skill in the same batch.',
     parameters:{query:{type:'string',required:true,description:'Space-separated keywords or empty for all'},offset:{type:'number',description:'Next page offset'}}, output,
@@ -264,7 +297,7 @@ export async function apply(ctx,config={}) {
           try {
             const method=String(req.method ?? 'GET').toUpperCase()
             if (method==='GET') {
-              reply(200,{ok:true,downloadMode:activeDownloadMode,defaultMode:defaultDownloadMode,saved:readSavedDownloadMode()!==undefined})
+              reply(200,settingsResponse())
               return
             }
             if (method!=='POST') {
@@ -272,14 +305,16 @@ export async function apply(ctx,config={}) {
               return
             }
             const body=await readJsonBody(req)
-            const mode=body?.downloadMode
-            if (!downloadModes.includes(mode)) {
-              reply(400,{ok:false,error:'downloadMode must be "direct-first" or "speed-first"'})
+            const patch=body && typeof body==='object' && !Array.isArray(body) ? validSettings(body) : {}
+            if (!Object.keys(patch).length || Object.keys(patch).length!==Object.keys(body).length) {
+              reply(400,{ok:false,error:'Invalid downloadMode, tokenBill or stepReminder'})
               return
             }
-            writeSavedDownloadMode(mode)
-            activeDownloadMode=mode
-            reply(200,{ok:true,downloadMode:activeDownloadMode,defaultMode:defaultDownloadMode,saved:true})
+            const previous=effectiveConfig().tokenBill
+            saved=saveSettings(patch)
+            // Never send a bill spanning the disabled interval, even for idle sessions.
+            if (previous!==effectiveConfig().tokenBill) billStates=new WeakMap()
+            reply(200,settingsResponse())
           } catch (error) {
             reply(error?.statusCode || 500,{ok:false,error:String(error?.message ?? error)})
           }
@@ -288,25 +323,25 @@ export async function apply(ctx,config={}) {
     })
   }
   const counters = new WeakMap()
-  const billStates = new WeakMap()
-  const tokenBillEnabled = config?.tokenBill !== false
   ctx.on('agent/pre-step', async (payload,next) => {
     const decision = await next()
     if (decision.kind==='reject') return decision
     const extra = []
     const {session} = payload.agent
-    let count = counters.get(session)
-    if (!count || count.seq>session.seq) {
-      count = {seq:0, steps:0}
-      counters.set(session,count)
-    }
-    while (count.seq<session.seq && count.steps<90) {
-      if (session.eventAt(count.seq++)?.type==='step/start') count.steps++
-    }
-    const step = count.steps+1
-    if (step===80 || step===90) {
-      const tip = step===80 ? '合并剩余操作，优先完成关键验证。' : '优先交付可用成果。若还有大量工作，附上已完成项、文件和接续步骤，提醒主人可在新会话继续。'
-      extra.push(createUserMessage({source:{kind:'blue-fish-budget'},content:[{type:'text',text:`本会话约第 ${step} 步，按 100 步预算安排剩余工作。${tip}`}]}))
+    if (effectiveConfig().stepReminder) {
+      let count = counters.get(session)
+      if (!count || count.seq>session.seq) {
+        count = {seq:0, steps:0}
+        counters.set(session,count)
+      }
+      while (count.seq<session.seq && count.steps<90) {
+        if (session.eventAt(count.seq++)?.type==='step/start') count.steps++
+      }
+      const step = count.steps+1
+      if (step===80 || step===90) {
+        const tip = step===80 ? '合并剩余操作，优先完成关键验证。' : '优先交付可用成果。若还有大量工作，附上已完成项、文件和接续步骤，提醒主人可在新会话继续。'
+        extra.push(createUserMessage({source:{kind:'blue-fish-budget'},content:[{type:'text',text:`本会话约第 ${step} 步，按 100 步预算安排剩余工作。${tip}`}]}))
+      }
     }
     const requested = new Set()
     for (const msg of payload.messages) {
@@ -322,7 +357,7 @@ export async function apply(ctx,config={}) {
         if (skill && isUserInvocable(skill)) extra.push(createUserMessage({source:{kind:'skill-invocation',form:'instructions',name},content:[{type:'text',text:renderSkill(skill,effectiveConfig(),renderSkillContent)}]}))
       }
     }
-    if (tokenBillEnabled && payload.step===1 && typeof payload.turn==='number') {
+    if (effectiveConfig().tokenBill && payload.step===1 && typeof payload.turn==='number') {
       const bill=tokenBill(ctx,session,payload.turn,billStates,createUserMessage)
       if (bill) extra.push(bill)
     }

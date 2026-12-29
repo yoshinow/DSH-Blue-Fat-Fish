@@ -1,5 +1,12 @@
 # 蓝色大肥鱼工作日志
 
+## 2026-12-29：1.0.7 适配与验收
+
+- 基于 `fd2cd27`，先以独立 npm 目录的 `@deepseek-ai/dsh@0.4.0-rc.2` 运行自检，再在升级后的桌面运行时复测。
+- 对照 `compaction-basic-retain-keys`、`compaction-pressure-trigger` 和目标引擎源码，修复 `ctx.llm.resolveModelInfo is not a function` 并保留近期原始对话。核对 `tool-registry-selector` 与 `ptc-remove-execution-mode`：已直接挂载 PTC，未使用移除的执行模式键。未涉及的 CUA、SSH、工作区存储、模型目录等不迁移。
+- 回归覆盖无安装路径的 Host、设置读写与校验、模拟页面点击、80/90 步、账单重新开启、下载策略、技能可见性、PTC 并发配置、原生压缩请求。自检不请求真实模型。
+- 桌面验收：根据深色主题截图修复滑块与底色对比度不足的问题，加大开关并显示「已开启 / 已关闭」。12 组自检通过，用户确认验收成功。
+
 ## 2026-12-25：下载策略与按需自检（1.0.6，待验收）
 
 ### 桌面实机预设加载失败根因与修复

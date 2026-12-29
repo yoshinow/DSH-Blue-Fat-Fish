@@ -25,7 +25,8 @@ export async function apply(ctx, config = {}) {
         const messages = [...options.messages.slice(0,-1),{...tail,content:[{type:'text',text:directive}]}]
         return llm.stream({...options,messages})
       }
-      const local = Object.create(this.ctx,{llm:{value:{stream}}})
+      // RC.2 resolves the model's output budget before opening the stream.
+      const local = Object.create(this.ctx,{llm:{value:{stream,resolveModelInfo:llm.resolveModelInfo.bind(llm)}}})
       return super.summarize.call(Object.create(this,{ctx:{value:local}}),input,agent,signal)
     }
   }

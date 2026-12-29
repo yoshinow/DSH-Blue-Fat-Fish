@@ -5,12 +5,12 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.6-2563EB" alt="版本 1.0.6">
+  <img src="https://img.shields.io/badge/version-1.0.7-2563EB" alt="版本 1.0.7">
   <img src="https://img.shields.io/npm/v/dsh-blue-fat-fish?label=npm&color=CB3837" alt="npm 版本">
   <img src="https://img.shields.io/badge/Made%20with-DSH-0EA5E9" alt="参与制作：DSH">
   <img src="https://img.shields.io/badge/Made%20with-Codex-7C3AED" alt="参与制作：Codex">
   <img src="https://img.shields.io/badge/Made%20with-Antigravity-14B8A6" alt="参与制作：Antigravity">
-  <img src="https://img.shields.io/badge/updated-2026--12--25-64748B" alt="更新日期 2026-12-25">
+  <img src="https://img.shields.io/badge/updated-2026--12--29-64748B" alt="更新日期 2026-12-29">
   <img src="https://img.shields.io/badge/license-MIT-22C55E" alt="MIT 开源协议">
 </p>
 
@@ -22,10 +22,10 @@
 
 ## 安装
 
-**1.0.6** 适用于 DSH `^0.3.0-rc.1`。使用旧版 DSH 的电脑请先核对版本；本版自检与验证记录见[工作日志](./docs/WORKLOG.md)。
+**1.0.7** 适用于 DSH `^0.4.0-rc.2`，已在 `0.4.0-rc.2` 桌面版验收。仍使用 DSH 0.3 的用户请保留 1.0.6，不要跳过版本检查。
 
-1. 在 DSH 的「插件」页面选择「添加插件」，填写 `dsh-blue-fat-fish@1.0.6`，从 npm registry 安装。
-2. 点击插件页的「刷新」即可检查 npm 上的新版本。发现新版本后，DSH 会显示更新按钮。
+1. 在 DSH「插件 → 添加插件」中输入 `dsh-blue-fat-fish@1.0.7`，从 npm 安装。已通过 npm 安装的用户可以在插件页刷新并检查更新。
+2. 如果此前使用本地链接，先从插件页移除本地版，再添加 npm 版。确认版本显示为 1.0.7，并按 DSH 的提示重新加载。
 3. 新建会话，在智能体预设中选择 **蓝色大肥鱼**（`blue-fat-fish`）。已有会话沿用创建时的预设。
 
 开发者也可以 `git clone https://github.com/yoshinow/DSH-Blue-Fat-Fish.git` 后用本地目录安装，但本地链接不会显示在 DSH 的更新检查中。
@@ -41,6 +41,15 @@
 
 技能取决于本机安装情况。内置下载技能会随插件包安装到 DSH 的技能发现目录，并只在搜索或点名时读取；它只提供按需决策指导，不拦截网络请求或自行测速，实际线路测试依赖当前可用的下载工具返回。并发上限适用于同一段 PTC 程序内允许并行的工具调用，有依赖的操作仍按顺序执行。
 
+## AI 提醒设置
+
+在「设置 → 蓝色大肥鱼 → AI 提醒」中分别切换，默认均开启。改动保存到本机，与下载线路偏好互不覆盖。只影响后续提醒，不删除已经发送的内容。
+
+| 开关 | 作用 |
+| --- | --- |
+| 账单提醒 | 测试功能：每轮账单都会发给AI，然而并不知道AI会干什么！开启后先记录基线，从下一轮开始提醒，不补发关闭期间的消耗。 |
+| 100 步提醒 | 同一会话累计到第 80 步时提醒 AI 优先验证，第 90 步时提醒交付和整理接续信息。不是硬性上限，也不会强制结束会话。 |
+
 ## 下载方式设置
 
 打开 DSH「设置」，在左侧选择 **蓝色大肥鱼**，即可在「下载线路策略」中选择 **直连优先** 或 **速度优先**。选择会立即保存到 `~/.dsh/dsh-blue-fat-fish.json`，并覆盖预设配置中的默认值；后续通过 `skill` 工具或 `/download-resources` 加载下载技能时，注入的策略会随选择更新。对话中明确指定的下载策略仍然优先于这里的默认值。
@@ -49,9 +58,9 @@
 
 ## 上下文与压缩
 
-1.0.3 显式启用 DSH 自动压缩：上下文达到可用预算约 50% 时触发，保留最近约 12% 的对话，九段式摘要最多生成 16384 tokens。压缩时，超过 4096 字符的旧工具结果只保留开头 2048 和结尾 512 字符。参数在 `cordis.patch.yml` 的 `compaction-basic` 和 `tool-result-pruner` 中，可按模型调整。
+自动压缩阈值取上下文窗口的 50% 与窗口减去 16384 tokens 中较小者。常规压力压缩启用 `retainTail`，按扣除输出上限后预算的 12% 保留近期原始消息；手动 `/compact` 和溢出恢复不保留原始尾部。九段式摘要上限为 16384 tokens，至少需有 4096 tokens 可用输出空间。超过 4096 字符的旧工具结果只保留开头 2048 和结尾 512 字符。
 
-自动压缩依赖 DSH 按模型路由计算的上下文预算。**自定义模型如果 `maxTokens` 接近 `contextWindow`，DSH 无法为输入留出空间，会自动跳过压缩。** 例如 `contextWindow: 131072` 的本地模型，建议把 `maxTokens` 调到 `16384` 或 `32768`，并确认本地推理服务支持该输出上限。`maxTokens` 限制单次回复最多生成多少 token，不会改变 `contextWindow` 的上下文窗口。模型输出上限属于 DSH 的模型配置，不在本插件内。
+DSH 0.4.0-rc.2 不再从触发阈值中扣除模型输出上限。由于本预设使用 `retainRatio`，请仍将模型输出上限设为小于上下文窗口的值。
 
 如果日志出现 `step compaction failed` 或 `summarization truncated at the token cap`，说明摘要未完成、检查点未写入；可先执行 `/compact` 手动压缩，或新建会话继续。压缩后的摘要会尽量控制在 3000 字以内。
 
@@ -59,7 +68,7 @@
 
 1.0.4 会在每轮对话开始时，读取 DSH 的 `tokenUsage` 投影，把上一轮累计消耗、未缓存输入、缓存读取、缓存写入、输出以及上一轮末次请求的上下文占用，作为一条内部参考消息交给模型。它不设硬性 token 上限，由模型自己判断是否减少重复读取、无效轮询或大块输出。
 
-这条提醒通过 `agent/pre-step` 注入为内部上下文，不是助手回复。预设提示词明确要求：**模型可以在思考过程中自由使用这些数字，但不要在给用户的最终明文回复中提及、复述或展示账单或数字，也不要说明自己在节省 token。** 如果不需要该功能，把 `cordis.patch.yml` 中 `fish-skills` 的 `tokenBill` 设为 `false` 即可关闭。
+这条提醒通过 `agent/pre-step` 注入为内部上下文，不是助手回复。提示词要求模型不在最终回复中展示账单数字，但这不是强制过滤。设置页保存的选项优先于 `fish-skills` 的 `tokenBill` 和 `stepReminder` 默认值。
 
 ## 权限与常见问题
 

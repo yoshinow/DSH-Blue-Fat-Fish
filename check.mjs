@@ -8,7 +8,7 @@ import {Readable} from 'node:stream'
 import {fileURLToPath} from 'node:url'
 // Plain `npm test` runs under the system Node, which cannot read DSH's app.asar modules.
 // Re-exec inside the installed DSH runtime when it is available on this machine.
-if (!process.versions.electron) {
+if (!process.versions.electron && (!process.env.DSH_INSTALL_DIR || process.env.DSH_INSTALL_DIR.includes('app.asar'))) {
   const executable=process.env.DSH_NODE_EXECUTABLE || join(process.env.LOCALAPPDATA ?? '', 'Programs', 'DeepSeek Harness', 'DeepSeek Harness.exe')
   if (existsSync(executable)) {
     const env={...process.env,ELECTRON_RUN_AS_NODE:'1'}
@@ -29,7 +29,7 @@ const fixture=(name,description,visible=true)=>({name,description,provider:'fixt
 const items=[fixture('office-xlsx','电子表格'),fixture('article','写作'),fixture('download-resources','下载资源'),fixture('private','表格',false),...Array.from({length:40},(_,i)=>fixture('sheet-'+i,'表格'))]
 const hooks={},tools={},reads=[]
 let sessionTotals={uncachedInputTokens:0,outputTokens:0,cacheReadTokens:0,cacheWriteTokens:0}
-const ctx={loader:{import:async id=>id==='@deepseek-ai/dsh-tools'?{defineTool:definition=>definition}:id==='@deepseek-ai/dsh-skill'?{isModelInvocable:s=>s.invocation.modelInvocable,isUserInvocable:s=>s.invocation.userInvocable,renderSkillContent:s=>s.content,isSkillName:n=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(n)}:id==='@deepseek-ai/dsh-llm'?{createUserMessage:message=>message}:r(id)},workingDirectory:{ensure:async()=>process.cwd()},skills:{list:async()=>items.map(({content,...rest})=>rest),get:async n=>{reads.push(n);return items.find(s=>s.name===n)}},tools:{register:t=>{tools[t.name]=t},get:n=>tools[n]},on:(event,fn)=>{hooks[event]=fn},get:name=>name==='sessionProjections'?{getProjections:()=>({values:{tokenUsage:{...sessionTotals}}})}:name==='tokenMeter'?{contextPressure:()=>({pressureTokens:50000,contextWindow:131072})}:undefined}
+const ctx={loader:{import:async id=>r(id)},workingDirectory:{ensure:async()=>process.cwd()},skills:{list:async()=>items.map(({content,...rest})=>rest),get:async n=>{reads.push(n);return items.find(s=>s.name===n)}},tools:{register:t=>{tools[t.name]=t},get:n=>tools[n]},on:(event,fn)=>{hooks[event]=fn},get:name=>name==='sessionProjections'?{getProjections:()=>({values:{tokenUsage:{...sessionTotals}}})}:name==='tokenMeter'?{contextPressure:()=>({pressureTokens:50000,contextWindow:131072})}:undefined}
 // The desktop Host imports plugins without the shell tool's DSH_INSTALL_DIR.
 delete process.env.DSH_INSTALL_DIR
 const {apply,Config,downloadModeGuidance,normalizeDownloadMode,readSavedDownloadMode,writeSavedDownloadMode}=await import('./index.js')
@@ -38,7 +38,9 @@ assert.equal(Config({downloadMode:'speed-first'}).downloadMode,'speed-first')
 assert.throws(()=>Config({downloadMode:'invalid'}))
 const Z=mod('schemastery')
 const roundTrip=new Z(Config.toJSON())
-assert.deepEqual(roundTrip({}),{tokenBill:true,downloadMode:'direct-first',clientHostOnly:false})
+assert.deepEqual(roundTrip({}),{tokenBill:true,stepReminder:true,downloadMode:'direct-first',clientHostOnly:false})
+assert.equal(Config({stepReminder:false}).stepReminder,false)
+assert.throws(()=>Config({stepReminder:'false'}))
 assert.equal(roundTrip({downloadMode:'speed-first'}).downloadMode,'speed-first')
 assert.throws(()=>roundTrip({downloadMode:'invalid'}))
 assert.equal(typeof Config.meta,'object')
@@ -95,8 +97,8 @@ assert.match(JSON.stringify((await savedHooks['agent/pre-step']({agent,signal,me
 rmSync(testSettingsFile,{force:true})
 reads.length=readsBeforeSaved
 console.log('PASS: saved download preference overrides YAML default and reaches skill tool and slash invocation')
-let routeHandler
-const routeCtx={...ctx,inject(names,callback){if(names.includes('webServer'))callback({effect:fn=>fn(),webServer:{register(route){routeHandler=route.handler;return()=>{}}}})},tools:{register(){},get(){}},on:()=>{}}
+let routeHandler,preStep
+const routeCtx={...ctx,inject(names,callback){if(names.includes('webServer'))callback({effect:fn=>fn(),webServer:{register(route){routeHandler=route.handler;return()=>{}}}})},tools:{register(){},get(){}},on:(event,fn)=>{if(event==='agent/pre-step')preStep=fn}}
 await apply(routeCtx,{downloadMode:'direct-first'})
 assert.equal(typeof routeHandler,'function')
 const callRoute=async(method,body)=>{
@@ -111,6 +113,8 @@ const routeGet=await callRoute('GET')
 assert.equal(routeGet.status,200)
 assert.equal(routeGet.body.downloadMode,'direct-first')
 assert.equal(routeGet.body.saved,false)
+assert.equal(routeGet.body.tokenBill,true)
+assert.equal(routeGet.body.stepReminder,true)
 const routePost=await callRoute('POST',{downloadMode:'speed-first'})
 assert.equal(routePost.status,200)
 assert.equal(routePost.body.downloadMode,'speed-first')
@@ -118,7 +122,46 @@ assert.equal(readSavedDownloadMode(),'speed-first')
 assert.equal((await callRoute('GET')).body.downloadMode,'speed-first')
 assert.equal((await callRoute('POST',{downloadMode:'invalid'})).status,400)
 assert.equal((await callRoute('DELETE')).status,405)
+const reminderAgent={session:{seq:0,eventAt:()=>({type:'step/start'})}}
+async function reminders(step,turn=1){
+  reminderAgent.session.seq=step-1
+  const messages=[{source:{kind:'user'},content:[{type:'text',text:'继续'}]}]
+  const result=await preStep({agent:reminderAgent,signal,messages,turn,step:1},async()=>({kind:'enter',messages}))
+  return result.messages.slice(1).map(m=>m.source.kind)
+}
+assert.deepEqual(await reminders(79),[])
+assert.equal((await callRoute('POST',{stepReminder:false})).body.stepReminder,false)
+sessionTotals.outputTokens=10
+assert.deepEqual(await reminders(80,2),['blue-fish-token-bill'])
+assert.deepEqual(await reminders(81,2),[])
+assert.equal((await callRoute('POST',{tokenBill:false})).body.stepReminder,false)
+sessionTotals.outputTokens=30
+assert.deepEqual(await reminders(89,3),[])
+assert.deepEqual(await reminders(90,3),[])
+assert.equal((await callRoute('POST',{stepReminder:true})).body.tokenBill,false)
+assert.deepEqual(await reminders(90,3),['blue-fish-budget'])
+assert.deepEqual(await reminders(91,3),[])
+assert.equal((await callRoute('POST',{tokenBill:true})).body.downloadMode,'speed-first')
+sessionTotals.outputTokens=50
+assert.deepEqual(await reminders(92,4),[])
+sessionTotals.outputTokens=55
+assert.deepEqual(await reminders(93,5),['blue-fish-token-bill'])
+sessionTotals.outputTokens=0
+await callRoute('POST',{stepReminder:false,tokenBill:false})
+await callRoute('POST',{downloadMode:'direct-first'})
+for (const body of [{tokenBill:'false'},{stepReminder:0},{tokenBill:true,stepReminder:null},{},[],{extra:true}]) {
+  assert.equal((await callRoute('POST',body)).status,400)
+}
+await apply(routeCtx)
+const restored=(await callRoute('GET')).body
+assert.deepEqual([restored.downloadMode,restored.tokenBill,restored.stepReminder],['direct-first',false,false])
+assert.deepEqual(await reminders(80),[])
+console.log('PASS: independent live toggles, no retroactive bills, invalid input rejected, preferences survive reload')
 rmSync(testSettingsFile,{force:true})
+await apply(routeCtx,{stepReminder:false,tokenBill:false})
+assert.deepEqual(await reminders(80),[])
+assert.equal((await callRoute('GET')).body.tokenBill,false)
+await apply(routeCtx)
 console.log('PASS: settings route reads, validates, saves and reports the selected download mode')
 const hostOnlyTools={}
 await apply({...routeCtx,tools:{register:tool=>{hostOnlyTools[tool.name]=tool},get:()=>undefined},inject(){throw new Error('client host row must not inject services')}},{clientHostOnly:true})
@@ -165,11 +208,14 @@ assert.deepEqual(receivedConfig,{thresholdRatio:0.5,maxTokens:16384})
 const Base=mod('dsh-compaction-basic').BasicCompactionEngine
 assert.ok(Engine.prototype instanceof Base)
 let req
-const input={messages:[{role:'user',content:[{type:'text',text:'test'}]}]}
+const input={inputTokens:12,messages:[{role:'user',content:[{type:'text',text:'test'}]}]}
 const probe={
   answeredRoute: {stateOf:()=>undefined},
-  ctx:{llm:{async *stream(opts){req=opts;throw new Error('offline stop')}}},
-  config:{summarizationProvider:'test',summarizationModel:'test',maxTokens:4096}
+  ctx:{llm:{async resolveModelInfo(provider,model,abort){
+    assert.equal(this,probe.ctx.llm);assert.deepEqual([provider,model,abort],['test','test',signal])
+    return {context:{contextWindow:131072}}
+  },async *stream(opts){req=opts;throw new Error('offline stop')}}},
+  config:{summarizationProvider:'test',summarizationModel:'test',maxTokens:4096,minSummaryTokens:2048}
 }
 await assert.rejects(Engine.prototype.summarize.call(probe,input,{options:{},session:{requestHeader:()=>undefined,toolHistory:()=>[]}},signal),/offline stop/)
 assert.equal(req.messages.length,2);assert.equal(req.messages[0],input.messages[0]);assert.equal(req.purpose,'compaction');assert.equal(req.messages[1].content[0].text.match(/^## /gm)?.length,9)
@@ -198,6 +244,8 @@ const compConfig=mod('dsh-compaction-basic').BasicCompactionEngine.Config(engine
 assert.equal(compConfig.auto,true)
 assert.equal(compConfig.thresholdRatio,0.5)
 assert.equal(compConfig.headroomTokens,16384)
+assert.equal(compConfig.retainTail,true)
+assert.equal(compConfig.minSummaryTokens,4096)
 assert.equal(compConfig.retainRatio,0.12)
 assert.equal(compConfig.maxTokens,16384)
 const prunerRow=compGroup.config.find(p=>p.id==='tool-result-pruner')
@@ -221,7 +269,8 @@ assert.equal(zh.title,preset.name)
 assert.equal(zh.description,preset.description)
 for(const desc of [zh.description,en.description,pkg.description]) assert.equal(desc.split('\n').filter(Boolean).length,4)
 assert.equal(pkg.description,zh.description)
-assert.equal(pkg.version,'1.0.6')
+assert.equal(pkg.version,'1.0.7')
+assert.equal(pkg.engines.dsh,'^0.4.0-rc.2')
 assert.ok(pkg.files.includes('token-bill.js'))
 assert.ok(pkg.files.includes('client.js'))
 assert.equal(pkg.exports['./client'],'./client.js')
@@ -238,11 +287,17 @@ const clientSource=load('./client.js')
 let clientDefinition
 new Function('window',clientSource)({__ModuleLoader__:{load(definition){clientDefinition=definition}}})
 assert.equal(clientDefinition.id,'dsh-blue-fat-fish')
-const fakeReact={createElement:(type,props)=>({type,props}),useState:value=>[value,()=>{}],useCallback:fn=>fn,useEffect:()=>{}}
+let cursor=0,loadEffect
+const uiState=[]
+const fakeReact={createElement:(type,props,...children)=>({type,props,children}),useState(value){
+  const i=cursor++;if(!(i in uiState))uiState[i]=value
+  return [uiState[i],next=>{uiState[i]=next}]
+},useCallback:fn=>fn,useEffect:fn=>{loadEffect=fn}}
 const clientModule=clientDefinition.factory(name=>name==='react'?fakeReact:{})
 let sectionRegistration
 let iconRegistration
-clientModule.apply({slots:{inject(name,callback){if(name==='settings.section'||name==='settings.section.icon')callback()},register(definition,component){if(definition.name==='settings.section')sectionRegistration={...definition,component};else iconRegistration={...definition,component};return()=>{}}}})
+let dictionary
+clientModule.apply({effect:fn=>fn(),locale:{register(ns,dict){dictionary=dict;return()=>{}}},slots:{inject(name,callback){if(name==='settings.section'||name==='settings.section.icon')callback()},register(definition,component){if(definition.name==='settings.section')sectionRegistration={...definition,component};else iconRegistration={...definition,component};return()=>{}}}})
 assert.equal(sectionRegistration.name,'settings.section')
 assert.equal(sectionRegistration.id,'blue-fat-fish')
 assert.equal(sectionRegistration.label(),'蓝色大肥鱼')
@@ -253,6 +308,35 @@ const iconImage=iconRegistration.component({size:20})
 assert.equal(iconImage.type,'img')
 assert.equal(iconImage.props.src,'/plugins/dsh-blue-fat-fish/assets/icon.png')
 assert.equal(iconImage.props.width,20)
+const originalFetch=globalThis.fetch
+try {
+  globalThis.fetch=async (url,options)=>{
+    assert.equal(url,'/dsh-blue-fat-fish/settings')
+    const response=await callRoute(options.method??'GET',options.body?JSON.parse(options.body):undefined)
+    return {ok:response.status===200,json:async()=>response.body}
+  }
+  function render(){cursor=0;return sectionRegistration.component({t:key=>dictionary.zh[key]})}
+  function switches(node){
+    if(node?.props?.role==='switch')return [node]
+    return (node?.children??[]).flat().flatMap(switches)
+  }
+  function visibleText(node){
+    return typeof node==='string'?node:(node?.children??[]).flat().map(visibleText).join(' ')
+  }
+  render();loadEffect();await new Promise(resolve=>setImmediate(resolve))
+  assert.match(JSON.stringify(render()),/测试功能：每轮账单都会发给AI，然而并不知道AI会干什么！/)
+  const buttons=()=>switches(render())
+  assert.deepEqual(buttons().map(b=>b.props['aria-checked']),[true,true])
+  for(const button of buttons())assert.match(visibleText(button),/已开启/)
+  for(const index of [0,1]){
+    buttons()[index].props.onClick();await new Promise(resolve=>setImmediate(resolve))
+    assert.equal(buttons()[index].props['aria-checked'],false)
+    assert.match(visibleText(buttons()[index]),/已关闭/)
+    if(index===0)assert.match(visibleText(buttons()[1]),/已开启/)
+    assert.equal((await callRoute('GET')).body[['tokenBill','stepReminder'][index]],false)
+  }
+  console.log('PASS: settings page renders two switches and persists each through the Host route')
+} finally {globalThis.fetch=originalFetch}
 console.log('PASS: client registers the blue-fat-fish settings section and plugin-image nav icon, with packaged exports')
 const patch=load('./cordis.patch.yml')
 assert.match(patch,/customSkillDirs:\s*!!js/)
@@ -270,7 +354,6 @@ assert.match(downloadSkill,/mirror|镜像/i)
 assert.match(downloadSkill,/proxy|代理/i)
 assert.match(downloadSkill,/不要.*凭据|凭据.*不要/)
 assert.match(load('./README.md'),/blue-fat-fish/)
-assert.match(load('./README.md'),/0\.3\.0-rc\.1/)
 assert.match(load('./docs/releases/CHANGELOG.md'),/1\.0\.4/)
 assert.match(load('./docs/WORKLOG.md'),/下载择路边界/)
 assert.match(load('./docs/RELEASE.md'),/Trusted Publishing/)
